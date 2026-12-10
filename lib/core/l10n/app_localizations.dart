@@ -100,6 +100,108 @@ abstract class AppLocalizations {
   /// **'Hams'**
   String get appTitle;
 
+  /// No description provided for @aboutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get aboutTitle;
+
+  /// No description provided for @aboutTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Every voice, heard clearly.'**
+  String get aboutTagline;
+
+  /// No description provided for @aboutVersionLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading version information…'**
+  String get aboutVersionLoading;
+
+  /// No description provided for @aboutVersionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Version information unavailable'**
+  String get aboutVersionUnavailable;
+
+  /// The installed Hams app version and build number
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} (build {buildNumber})'**
+  String aboutVersion(String version, String buildNumber);
+
+  /// No description provided for @aboutPrivacyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline and private'**
+  String get aboutPrivacyTitle;
+
+  /// No description provided for @aboutPrivacySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No accounts, ads, analytics, or recordings. Works over local Wi-Fi.'**
+  String get aboutPrivacySubtitle;
+
+  /// No description provided for @aboutSourceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Source code'**
+  String get aboutSourceTitle;
+
+  /// No description provided for @aboutSourceSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'github.com/salimhabeshawi/Hams'**
+  String get aboutSourceSubtitle;
+
+  /// No description provided for @aboutSupportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram support'**
+  String get aboutSupportTitle;
+
+  /// No description provided for @aboutSupportHandle.
+  ///
+  /// In en, this message translates to:
+  /// **'@salimhaeshawi'**
+  String get aboutSupportHandle;
+
+  /// No description provided for @aboutLicenseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Free and open source'**
+  String get aboutLicenseTitle;
+
+  /// No description provided for @aboutLicenseSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'GPL-3.0-or-later'**
+  String get aboutLicenseSubtitle;
+
+  /// No description provided for @aboutLicensesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Licenses and acknowledgements'**
+  String get aboutLicensesTitle;
+
+  /// No description provided for @aboutLicensesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Flutter and package licenses, plus native component notices'**
+  String get aboutLicensesSubtitle;
+
+  /// No description provided for @aboutLicenseDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Hams is licensed under GPL-3.0-or-later. Native components include Oboe (Apache-2.0), libopus (BSD-3-Clause), and AndroidX/Kotlin (Apache-2.0).'**
+  String get aboutLicenseDetails;
+
+  /// No description provided for @aboutLinkUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to open the link. Install a browser or compatible app and try again.'**
+  String get aboutLinkUnavailable;
+
   /// No description provided for @hotspotDialogTitle.
   ///
   /// In en, this message translates to:

@@ -67,6 +67,33 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(null)
                     }
+                    "openExternalUrl" -> {
+                        val uri = call.argument<String>("url")?.let(Uri::parse)
+                        if (
+                            uri == null ||
+                            uri.scheme != "https" ||
+                            uri.host !in setOf("github.com", "t.me")
+                        ) {
+                            result.error(
+                                "invalid_url",
+                                "Only approved HTTPS links can be opened",
+                                null,
+                            )
+                        } else {
+                            val intent = Intent(Intent.ACTION_VIEW, uri)
+                                .addCategory(Intent.CATEGORY_BROWSABLE)
+                            try {
+                                startActivity(intent)
+                                result.success(null)
+                            } catch (error: ActivityNotFoundException) {
+                                result.error(
+                                    "link_unavailable",
+                                    error.javaClass.simpleName,
+                                    null,
+                                )
+                            }
+                        }
+                    }
                     "setKeepScreenOn" -> {
                         if (call.argument<Boolean>("enabled") == true) {
                             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

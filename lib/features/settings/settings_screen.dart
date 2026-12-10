@@ -75,12 +75,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label: 'Light',
               onChanged: _setMode,
             ),
+            const SizedBox(width: 8),
             ConnectedChoice(
               value: AppThemeMode.system,
               groupValue: mode,
               label: 'System',
               onChanged: _setMode,
             ),
+            const SizedBox(width: 8),
             ConnectedChoice(
               value: AppThemeMode.dark,
               groupValue: mode,

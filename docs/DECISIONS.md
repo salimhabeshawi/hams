@@ -252,3 +252,13 @@ All twelve audit findings were addressed in one pass:
   - Real-device verification on Android 7.0–13 (`minSdk 24`) and 32-bit
     `armeabi-v7a` hardware (`RZGL305R42F` verified SDK 36 `arm64-v8a` Go live
     across 6 sessions with 0 crashes/leaks).
+
+## About page
+
+- Use the configured GitHub origin, without the `.git` suffix, as the source
+  repository link; it is the repository's existing canonical remote.
+- Display the supplied Telegram handle exactly as `@salimhaeshawi` while
+  opening the supplied URL `https://t.me/salimhabeshawi`, preserving the
+  provided display text and target despite their spelling difference.
+- Open the repository and Telegram links in an external browser/app only after
+  an explicit tap; Hams itself does not make an outbound network request.

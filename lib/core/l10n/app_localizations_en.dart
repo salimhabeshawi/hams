@@ -13,6 +13,63 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'Hams';
 
   @override
+  String get aboutTitle => 'About';
+
+  @override
+  String get aboutTagline => 'Every voice, heard clearly.';
+
+  @override
+  String get aboutVersionLoading => 'Loading version information…';
+
+  @override
+  String get aboutVersionUnavailable => 'Version information unavailable';
+
+  @override
+  String aboutVersion(String version, String buildNumber) {
+    return 'Version $version (build $buildNumber)';
+  }
+
+  @override
+  String get aboutPrivacyTitle => 'Offline and private';
+
+  @override
+  String get aboutPrivacySubtitle =>
+      'No accounts, ads, analytics, or recordings. Works over local Wi-Fi.';
+
+  @override
+  String get aboutSourceTitle => 'Source code';
+
+  @override
+  String get aboutSourceSubtitle => 'github.com/salimhabeshawi/Hams';
+
+  @override
+  String get aboutSupportTitle => 'Telegram support';
+
+  @override
+  String get aboutSupportHandle => '@salimhaeshawi';
+
+  @override
+  String get aboutLicenseTitle => 'Free and open source';
+
+  @override
+  String get aboutLicenseSubtitle => 'GPL-3.0-or-later';
+
+  @override
+  String get aboutLicensesTitle => 'Licenses and acknowledgements';
+
+  @override
+  String get aboutLicensesSubtitle =>
+      'Flutter and package licenses, plus native component notices';
+
+  @override
+  String get aboutLicenseDetails =>
+      'Hams is licensed under GPL-3.0-or-later. Native components include Oboe (Apache-2.0), libopus (BSD-3-Clause), and AndroidX/Kotlin (Apache-2.0).';
+
+  @override
+  String get aboutLinkUnavailable =>
+      'Unable to open the link. Install a browser or compatible app and try again.';
+
+  @override
   String get hotspotDialogTitle => 'Turn on your hotspot';
 
   @override

@@ -4,6 +4,34 @@
   "@appTitle": {
     "description": "Application title"
   },
+  "aboutTitle": "About",
+  "aboutTagline": "Every voice, heard clearly.",
+  "aboutVersionLoading": "Loading version information…",
+  "aboutVersionUnavailable": "Version information unavailable",
+  "aboutVersion": "Version {version} (build {buildNumber})",
+  "@aboutVersion": {
+    "description": "The installed Hams app version and build number",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "buildNumber": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutPrivacyTitle": "Offline and private",
+  "aboutPrivacySubtitle": "No accounts, ads, analytics, or recordings. Works over local Wi-Fi.",
+  "aboutSourceTitle": "Source code",
+  "aboutSourceSubtitle": "github.com/salimhabeshawi/Hams",
+  "aboutSupportTitle": "Telegram support",
+  "aboutSupportHandle": "@salimhaeshawi",
+  "aboutLicenseTitle": "Free and open source",
+  "aboutLicenseSubtitle": "GPL-3.0-or-later",
+  "aboutLicensesTitle": "Licenses and acknowledgements",
+  "aboutLicensesSubtitle": "Flutter and package licenses, plus native component notices",
+  "aboutLicenseDetails": "Hams is licensed under GPL-3.0-or-later. Native components include Oboe (Apache-2.0), libopus (BSD-3-Clause), and AndroidX/Kotlin (Apache-2.0).",
+  "aboutLinkUnavailable": "Unable to open the link. Install a browser or compatible app and try again.",
   "hotspotDialogTitle": "Turn on your hotspot",
   "hotspotDialogBody": "Start your phone's hotspot so listeners can join. Hams will continue automatically when a local network is ready.",
   "openHotspotSettings": "Open hotspot settings",

@@ -43,6 +43,12 @@ class Engine {
   Future<void> openAppSettings() =>
       const MethodChannel('hams/settings').invokeMethod<void>('openAppSettings');
 
+  Future<void> openExternalUrl(String url) =>
+      const MethodChannel('hams/settings').invokeMethod<void>(
+        'openExternalUrl',
+        <String, Object>{'url': url},
+      );
+
   Future<void> startSpeaker({
     required String deviceId,
     required String name,
