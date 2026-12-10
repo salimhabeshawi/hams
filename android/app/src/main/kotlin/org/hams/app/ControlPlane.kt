@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.hams.app
 
-import android.util.Base64
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -100,7 +99,10 @@ class DiscoveryProbe(private val socket: DatagramSocket = DatagramSocket()) : Au
         val bytes = ByteArray(4096); return try {
             val packet = DatagramPacket(bytes, bytes.size); socket.receive(packet)
             Json.decode(packet.data.copyOf(packet.length))
-        } catch (_: java.net.SocketTimeoutException) { null }
+        } catch (timeout: java.net.SocketTimeoutException) {
+            HamsLog.event("discovery", "probe receive timed out")
+            null
+        }
     }
     override fun close() { socket.close() }
 }
@@ -183,7 +185,12 @@ class LengthPrefixedJsonCodec(private val maxBytes: Int = 1 shl 20) {
         output.writeInt(body.size); output.write(body); output.flush()
     }
     fun read(input: DataInputStream): Map<String, Any?> {
-        val length = try { input.readInt() } catch (_: EOFException) { return emptyMap() }
+        val length = try {
+            input.readInt()
+        } catch (error: EOFException) {
+            HamsLog.event("control", "peer closed frame stream")
+            return emptyMap()
+        }
         require(length in 1..maxBytes) { "invalid frame length" }
         val body = ByteArray(length); input.readFully(body)
         return Json.decode(body)
@@ -201,11 +208,11 @@ object HamsCrypto {
         initialize(ECGenParameterSpec("secp256r1"), random)
     }.generateKeyPair()
 
-    fun publicKey(keyPair: KeyPair): String = Base64.encodeToString(keyPair.public.encoded, Base64.NO_WRAP)
+    fun publicKey(keyPair: KeyPair): String = HamsBase64.encode(keyPair.public.encoded)
     fun decodePublic(encoded: String): PublicKey = KeyFactory.getInstance("EC")
-        .generatePublic(X509EncodedKeySpec(Base64.decode(encoded, Base64.DEFAULT)))
+        .generatePublic(X509EncodedKeySpec(HamsBase64.decode(encoded)))
     fun decodePrivate(encoded: String): PrivateKey = KeyFactory.getInstance("EC")
-        .generatePrivate(PKCS8EncodedKeySpec(Base64.decode(encoded, Base64.DEFAULT)))
+        .generatePrivate(PKCS8EncodedKeySpec(HamsBase64.decode(encoded)))
 
     fun sharedSecret(privateKey: PrivateKey, publicKey: PublicKey): ByteArray =
         KeyAgreement.getInstance("ECDH").apply {
@@ -246,6 +253,13 @@ object HamsCrypto {
     fun pinProof(sharedSecret: ByteArray, pin: String): ByteArray =
         Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(sharedSecret, "HmacSHA256")) }
             .doFinal(("hams-pin$pin").toByteArray(StandardCharsets.UTF_8))
+
+    fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean {
+        if (a.size != b.size) return false
+        var diff = 0
+        for (i in a.indices) diff = diff or (a[i].toInt() xor b[i].toInt())
+        return diff == 0
+    }
 }
 
 enum class AdmissionDecision { PENDING, ACCEPT, DECLINE, BLOCK, FULL, WRONG_PIN, LOCKED }
@@ -276,12 +290,15 @@ class AdmissionController(private val clockMs: () -> Long = { System.currentTime
             return AdmissionResult(AdmissionDecision.WRONG_PIN, 0)
         }
         pinFailures.remove(id)
-        if (admitted.size >= MAX_LISTENERS && !admitted.contains(id)) return AdmissionResult(AdmissionDecision.FULL)
+        if (admitted.contains(id)) return AdmissionResult(AdmissionDecision.ACCEPT)
+        if (admitted.size >= MAX_LISTENERS) return AdmissionResult(AdmissionDecision.FULL)
         if (accept && (autoAccept || trusted.contains(id))) { admitted += id; return AdmissionResult(AdmissionDecision.ACCEPT) }
         if (!accept) { declinedUntil[id] = now + 60_000; return AdmissionResult(AdmissionDecision.DECLINE, 60) }
         return AdmissionResult(AdmissionDecision.PENDING)
     }
     fun remove(id: String) { admitted -= id; removedUntil[id] = clockMs() + 300_000 }
+    fun release(id: String) { admitted -= id }
+    fun decline(id: String) { declinedUntil[id] = clockMs() + 60_000 }
     fun block(id: String) { admitted -= id; blocked += id }
     fun admit(id: String) { if (admitted.size < MAX_LISTENERS) admitted += id }
     fun count() = admitted.size

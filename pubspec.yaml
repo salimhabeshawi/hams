@@ -34,6 +34,7 @@ flutter:
   generate: true
   assets:
     - assets/blocklist.txt
+    - assets/icon/hams_icon.png
 
 flutter_launcher_icons:
   android: true
@@ -43,5 +44,7 @@ flutter_launcher_icons:
 
 flutter_native_splash:
   color: "#4285F4"
+  image: assets/icon/hams_icon.png
   android_12:
     color: "#4285F4"
+    image: assets/icon/hams_icon.png

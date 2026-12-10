@@ -99,6 +99,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hams'**
   String get appTitle;
+
+  /// No description provided for @hotspotDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on your hotspot'**
+  String get hotspotDialogTitle;
+
+  /// No description provided for @hotspotDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start your phone\'s hotspot so listeners can join. Hams will continue automatically when a local network is ready.'**
+  String get hotspotDialogBody;
+
+  /// No description provided for @openHotspotSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open hotspot settings'**
+  String get openHotspotSettings;
+
+  /// No description provided for @wifiDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the speaker\'s hotspot'**
+  String get wifiDialogTitle;
+
+  /// No description provided for @wifiDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Join the speaker\'s Wi-Fi network. Hams will continue automatically when Wi-Fi is connected.'**
+  String get wifiDialogBody;
+
+  /// No description provided for @openWifiSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Wi-Fi settings'**
+  String get openWifiSettings;
+
+  /// No description provided for @notNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get notNow;
+
+  /// No description provided for @microphoneRationaleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow the microphone'**
+  String get microphoneRationaleTitle;
+
+  /// No description provided for @microphoneRationaleBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Hams needs the microphone to stream your voice to listeners on your local network. Audio is never recorded or saved.'**
+  String get microphoneRationaleBody;
+
+  /// No description provided for @notificationsRationaleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow notifications'**
+  String get notificationsRationaleTitle;
+
+  /// No description provided for @notificationsRationaleBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A silent notification keeps your session running when Hams is in the background.'**
+  String get notificationsRationaleBody;
+
+  /// No description provided for @allow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get allow;
+
+  /// No description provided for @permissionBlockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission blocked'**
+  String get permissionBlockedTitle;
+
+  /// No description provided for @permissionBlockedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone access is blocked. Open app settings to allow it, then try again.'**
+  String get permissionBlockedBody;
+
+  /// No description provided for @openAppSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open app settings'**
+  String get openAppSettings;
+
+  /// No description provided for @continueAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue anyway'**
+  String get continueAnyway;
+
+  /// No description provided for @notificationsDeniedBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are off. Your session still runs, though background controls will not appear.'**
+  String get notificationsDeniedBanner;
+
+  /// No description provided for @micPermissionDeniedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone permission is required to stream your voice. Allow it in app settings, then retry.'**
+  String get micPermissionDeniedMessage;
+
+  /// No description provided for @micBusyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The microphone is busy or unavailable. Close other audio apps and retry.'**
+  String get micBusyMessage;
+
+  /// No description provided for @noNetworkMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'No local network or hotspot is active. Turn on your hotspot and retry.'**
+  String get noNetworkMessage;
+
+  /// No description provided for @portProblemMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Local network ports could not be opened. Check your hotspot or Wi-Fi and retry.'**
+  String get portProblemMessage;
+
+  /// No description provided for @serviceFailedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The background session service could not start. Retry while Hams is on screen.'**
+  String get serviceFailedMessage;
+
+  /// No description provided for @nativeErrorMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The audio engine could not be initialized. Retry.'**
+  String get nativeErrorMessage;
+
+  /// No description provided for @eventFailedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Session status could not be updated. Retry.'**
+  String get eventFailedMessage;
+
+  /// No description provided for @sessionUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Session unavailable'**
+  String get sessionUnavailableTitle;
+
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retry;
+
+  /// No description provided for @unexpectedErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong'**
+  String get unexpectedErrorTitle;
+
+  /// No description provided for @unexpectedErrorBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Hams hit an unexpected error and recovered safely. Tap Retry to continue.'**
+  String get unexpectedErrorBody;
 }
 
 class _AppLocalizationsDelegate

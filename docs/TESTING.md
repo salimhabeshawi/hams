@@ -22,6 +22,26 @@ packet authentication, jitter ordering, DSP limiting, and the Android platform
 boundary. A release build additionally requires the private signing setup
 described in the README.
 
+## Two-phone connection and audio test
+
+Use two physical Android phones. Refer to them only by their generated or
+user-chosen Hams names in the test record.
+
+1. On phone A, turn on its hotspot and open Hams. Choose **Speak**, allow the
+   microphone permission, and tap **Go live**.
+2. On phone B, join phone A's hotspot in Android Wi-Fi settings. Connect
+   allowed headphones, open Hams, and choose **Listen**.
+3. Confirm phone A appears immediately in the nearby-speakers list. Tap it.
+4. On phone A, confirm the incoming request card appears in real time, then
+   tap **Accept**.
+5. Confirm phone B moves to the connected screen and hears phone A only
+   through the connected headphones. Verify that unplugging headphones makes
+   audio silent and displays the blocking headphones state.
+
+Record pass/fail and the generated Hams names only. If discovery, approval,
+or audio fails, attach the Diagnostics report from each phone; do not include
+network addresses, hotspot names, or device names.
+
 ## Manual release checklist
 
 **Setup:** one speaker phone and three or four listener phones on a real local

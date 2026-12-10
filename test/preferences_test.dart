@@ -27,7 +27,7 @@ void main() {
       expect(preferences.amoled, isFalse);
       expect(preferences.haptics, isTrue);
       expect(preferences.keepScreenOn, isFalse);
-      expect(preferences.noiseReduction, isTrue);
+      expect(preferences.noiseReduction, isFalse);
       await preferences.setAmoled(true);
       await preferences.setHaptics(false);
       await preferences.setKeepScreenOn(true);

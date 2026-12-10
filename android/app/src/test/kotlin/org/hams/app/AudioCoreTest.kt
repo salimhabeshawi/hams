@@ -39,4 +39,12 @@ class AudioCoreTest {
         val quiet = dsp.process(FloatArray(480) { 0.0001f })
         assertTrue(quiet.maxOf { kotlin.math.abs(it) } < 0.01f)
     }
+
+    @Test fun rmsMeterMapsSilenceToZeroAndSpeechToVisibleRange() {
+        assertEquals(0.0, rmsToMeterLevel(0f), 0.0)
+        assertEquals(0.0, rmsToMeterLevel(0.001f), 0.001)
+        assertEquals(0.5, rmsToMeterLevel(0.0316228f), 0.01)
+        assertEquals(1.0, rmsToMeterLevel(1.5f), 0.0)
+        assertEquals(0.0, rmsToMeterLevel(Float.NaN), 0.0)
+    }
 }

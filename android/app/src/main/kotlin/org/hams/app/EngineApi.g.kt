@@ -271,6 +271,100 @@ data class PingReply (
 }
 
 /** Generated class from Pigeon that represents data sent in messages. */
+data class RequestInfo (
+  val deviceId: String? = null,
+  val name: String? = null,
+  val receivedAtMs: Long? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): RequestInfo {
+      val deviceId = pigeonVar_list[0] as String?
+      val name = pigeonVar_list[1] as String?
+      val receivedAtMs = pigeonVar_list[2] as Long?
+      return RequestInfo(deviceId, name, receivedAtMs)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      deviceId,
+      name,
+      receivedAtMs,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as RequestInfo
+    return EngineApiPigeonUtils.deepEquals(this.deviceId, other.deviceId) && EngineApiPigeonUtils.deepEquals(this.name, other.name) && EngineApiPigeonUtils.deepEquals(this.receivedAtMs, other.receivedAtMs)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.deviceId)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.name)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.receivedAtMs)
+    return result
+  }
+  override fun toString(): String {
+    return "RequestInfo(deviceId=$deviceId, name=$name, receivedAtMs=$receivedAtMs)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class ListenerInfo (
+  val deviceId: String? = null,
+  val name: String? = null,
+  val state: String? = null,
+  val headphones: Boolean? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ListenerInfo {
+      val deviceId = pigeonVar_list[0] as String?
+      val name = pigeonVar_list[1] as String?
+      val state = pigeonVar_list[2] as String?
+      val headphones = pigeonVar_list[3] as Boolean?
+      return ListenerInfo(deviceId, name, state, headphones)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      deviceId,
+      name,
+      state,
+      headphones,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ListenerInfo
+    return EngineApiPigeonUtils.deepEquals(this.deviceId, other.deviceId) && EngineApiPigeonUtils.deepEquals(this.name, other.name) && EngineApiPigeonUtils.deepEquals(this.state, other.state) && EngineApiPigeonUtils.deepEquals(this.headphones, other.headphones)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.deviceId)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.name)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.state)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.headphones)
+    return result
+  }
+  override fun toString(): String {
+    return "ListenerInfo(deviceId=$deviceId, name=$name, state=$state, headphones=$headphones)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
 data class EngineSnapshot (
   val state: String? = null,
   val sessionId: String? = null,
@@ -281,7 +375,9 @@ data class EngineSnapshot (
   val networkReady: Boolean? = null,
   val headphonesConnected: Boolean? = null,
   val level: Double? = null,
-  val reason: String? = null
+  val reason: String? = null,
+  val pendingRequests: List<RequestInfo>? = null,
+  val listeners: List<ListenerInfo>? = null
 )
  {
   companion object {
@@ -296,7 +392,9 @@ data class EngineSnapshot (
       val headphonesConnected = pigeonVar_list[7] as Boolean?
       val level = pigeonVar_list[8] as Double?
       val reason = pigeonVar_list[9] as String?
-      return EngineSnapshot(state, sessionId, title, speakerName, listenerCount, maxListeners, networkReady, headphonesConnected, level, reason)
+      val pendingRequests = pigeonVar_list[10] as List<RequestInfo>?
+      val listeners = pigeonVar_list[11] as List<ListenerInfo>?
+      return EngineSnapshot(state, sessionId, title, speakerName, listenerCount, maxListeners, networkReady, headphonesConnected, level, reason, pendingRequests, listeners)
     }
   }
   fun toList(): List<Any?> {
@@ -311,6 +409,8 @@ data class EngineSnapshot (
       headphonesConnected,
       level,
       reason,
+      pendingRequests,
+      listeners,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -321,7 +421,7 @@ data class EngineSnapshot (
       return true
     }
     val other = other as EngineSnapshot
-    return EngineApiPigeonUtils.deepEquals(this.state, other.state) && EngineApiPigeonUtils.deepEquals(this.sessionId, other.sessionId) && EngineApiPigeonUtils.deepEquals(this.title, other.title) && EngineApiPigeonUtils.deepEquals(this.speakerName, other.speakerName) && EngineApiPigeonUtils.deepEquals(this.listenerCount, other.listenerCount) && EngineApiPigeonUtils.deepEquals(this.maxListeners, other.maxListeners) && EngineApiPigeonUtils.deepEquals(this.networkReady, other.networkReady) && EngineApiPigeonUtils.deepEquals(this.headphonesConnected, other.headphonesConnected) && EngineApiPigeonUtils.deepEquals(this.level, other.level) && EngineApiPigeonUtils.deepEquals(this.reason, other.reason)
+    return EngineApiPigeonUtils.deepEquals(this.state, other.state) && EngineApiPigeonUtils.deepEquals(this.sessionId, other.sessionId) && EngineApiPigeonUtils.deepEquals(this.title, other.title) && EngineApiPigeonUtils.deepEquals(this.speakerName, other.speakerName) && EngineApiPigeonUtils.deepEquals(this.listenerCount, other.listenerCount) && EngineApiPigeonUtils.deepEquals(this.maxListeners, other.maxListeners) && EngineApiPigeonUtils.deepEquals(this.networkReady, other.networkReady) && EngineApiPigeonUtils.deepEquals(this.headphonesConnected, other.headphonesConnected) && EngineApiPigeonUtils.deepEquals(this.level, other.level) && EngineApiPigeonUtils.deepEquals(this.reason, other.reason) && EngineApiPigeonUtils.deepEquals(this.pendingRequests, other.pendingRequests) && EngineApiPigeonUtils.deepEquals(this.listeners, other.listeners)
   }
 
   override fun hashCode(): Int {
@@ -336,10 +436,53 @@ data class EngineSnapshot (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.headphonesConnected)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.level)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.reason)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.pendingRequests)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.listeners)
     return result
   }
   override fun toString(): String {
-    return "EngineSnapshot(state=$state, sessionId=$sessionId, title=$title, speakerName=$speakerName, listenerCount=$listenerCount, maxListeners=$maxListeners, networkReady=$networkReady, headphonesConnected=$headphonesConnected, level=$level, reason=$reason)"
+    return "EngineSnapshot(state=$state, sessionId=$sessionId, title=$title, speakerName=$speakerName, listenerCount=$listenerCount, maxListeners=$maxListeners, networkReady=$networkReady, headphonesConnected=$headphonesConnected, level=$level, reason=$reason, pendingRequests=$pendingRequests, listeners=$listeners)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class NetworkStatus (
+  val wifiConnected: Boolean? = null,
+  val localNetworkReady: Boolean? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): NetworkStatus {
+      val wifiConnected = pigeonVar_list[0] as Boolean?
+      val localNetworkReady = pigeonVar_list[1] as Boolean?
+      return NetworkStatus(wifiConnected, localNetworkReady)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      wifiConnected,
+      localNetworkReady,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as NetworkStatus
+    return EngineApiPigeonUtils.deepEquals(this.wifiConnected, other.wifiConnected) && EngineApiPigeonUtils.deepEquals(this.localNetworkReady, other.localNetworkReady)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.wifiConnected)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.localNetworkReady)
+    return result
+  }
+  override fun toString(): String {
+    return "NetworkStatus(wifiConnected=$wifiConnected, localNetworkReady=$localNetworkReady)"
   }
 }
 
@@ -434,10 +577,25 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
       }
       131.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          EngineSnapshot.fromList(it)
+          RequestInfo.fromList(it)
         }
       }
       132.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ListenerInfo.fromList(it)
+        }
+      }
+      133.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          EngineSnapshot.fromList(it)
+        }
+      }
+      134.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          NetworkStatus.fromList(it)
+        }
+      }
+      135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           SpeakerAnnouncement.fromList(it)
         }
@@ -455,12 +613,24 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
         stream.write(130)
         writeValue(stream, value.toList())
       }
-      is EngineSnapshot -> {
+      is RequestInfo -> {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is SpeakerAnnouncement -> {
+      is ListenerInfo -> {
         stream.write(132)
+        writeValue(stream, value.toList())
+      }
+      is EngineSnapshot -> {
+        stream.write(133)
+        writeValue(stream, value.toList())
+      }
+      is NetworkStatus -> {
+        stream.write(134)
+        writeValue(stream, value.toList())
+      }
+      is SpeakerAnnouncement -> {
+        stream.write(135)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -472,6 +642,7 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
 interface EngineApi {
   fun ping(request: PingRequest): PingReply
   fun version(): String
+  fun networkStatus(): NetworkStatus
   fun snapshot(): EngineSnapshot
   fun startSpeaker(deviceId: String, name: String, title: String?, pin: String?, autoAccept: Boolean)
   fun stopSession()
@@ -483,6 +654,8 @@ interface EngineApi {
   fun removeListener(deviceId: String, block: Boolean)
   fun setMuted(muted: Boolean)
   fun setBoost(boost: Double)
+  fun logs(): List<String>
+  fun clearLogs()
 
   companion object {
     /** The codec used by EngineApi. */
@@ -516,6 +689,21 @@ interface EngineApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               listOf(api.version())
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.networkStatus$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.networkStatus())
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)
             }
@@ -712,6 +900,37 @@ interface EngineApi {
             val boostArg = args[0] as Double
             val wrapped: List<Any?> = try {
               api.setBoost(boostArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.logs$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.logs())
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.clearLogs$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.clearLogs()
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

@@ -45,7 +45,7 @@ class AppPreferences {
   bool get keepScreenOn => _prefs.getBool('keepScreenOn') ?? false;
   Future<void> setKeepScreenOn(bool value) async =>
       _prefs.setBool('keepScreenOn', value);
-  bool get noiseReduction => _prefs.getBool('noiseReduction') ?? true;
+  bool get noiseReduction => _prefs.getBool('noiseReduction') ?? false;
   Future<void> setNoiseReduction(bool value) async =>
       _prefs.setBool('noiseReduction', value);
   bool get onboardingDone => _prefs.getBool('onboardingDone') ?? false;

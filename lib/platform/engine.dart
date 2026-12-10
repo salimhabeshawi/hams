@@ -3,7 +3,13 @@ import 'package:flutter/services.dart';
 
 import 'engine.g.dart';
 
-export 'engine.g.dart' show EngineSnapshot, SpeakerAnnouncement;
+export 'engine.g.dart'
+    show
+        EngineSnapshot,
+        ListenerInfo,
+        NetworkStatus,
+        RequestInfo,
+        SpeakerAnnouncement;
 
 class Engine {
   Engine({EngineApi? api}) : _api = api ?? EngineApi();
@@ -23,7 +29,19 @@ class Engine {
 
   Future<String> version() => _api.version();
 
+  Future<NetworkStatus> networkStatus() => _api.networkStatus();
+
   Future<EngineSnapshot> snapshot() => _api.snapshot();
+
+  Future<void> openHotspotSettings() => const MethodChannel(
+    'hams/settings',
+  ).invokeMethod<void>('openHotspotSettings');
+
+  Future<void> openWifiSettings() =>
+      const MethodChannel('hams/settings').invokeMethod<void>('openWifiSettings');
+
+  Future<void> openAppSettings() =>
+      const MethodChannel('hams/settings').invokeMethod<void>('openAppSettings');
 
   Future<void> startSpeaker({
     required String deviceId,
@@ -55,6 +73,9 @@ class Engine {
       _api.removeListener(deviceId, block);
   Future<void> setMuted(bool muted) => _api.setMuted(muted);
   Future<void> setBoost(double boost) => _api.setBoost(boost);
+
+  Future<List<String>> logs() => _api.logs();
+  Future<void> clearLogs() => _api.clearLogs();
 
   Future<void> setNoiseReduction(bool enabled) =>
       const MethodChannel('hams/settings').invokeMethod<void>(

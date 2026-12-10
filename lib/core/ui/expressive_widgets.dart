@@ -75,6 +75,7 @@ class AvatarBadge extends StatelessWidget {
       Theme.of(context).colorScheme.tertiary,
     ];
     final shapeIndex = seed.abs() % 3;
+    final background = colors[seed.abs() % colors.length];
     return Semantics(
       label: 'Avatar for $name',
       child: AnimatedContainer(
@@ -83,7 +84,7 @@ class AvatarBadge extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         decoration: ShapeDecoration(
-          color: colors[seed.abs() % colors.length],
+          color: background,
           shape: [
             const CircleBorder(),
             const StadiumBorder(),
@@ -92,11 +93,22 @@ class AvatarBadge extends StatelessWidget {
         ),
         child: Text(
           initials,
-          style: TextStyle(fontSize: size * .32, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            color: avatarInitialsColor(background),
+            fontSize: size * .32,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
     );
   }
+}
+
+Color avatarInitialsColor(Color background) {
+  final luminance = background.computeLuminance();
+  final blackContrast = (luminance + 0.05) / 0.05;
+  final whiteContrast = 1.05 / (luminance + 0.05);
+  return blackContrast >= whiteContrast ? Colors.black : Colors.white;
 }
 
 class WavyProgressIndicator extends StatelessWidget {

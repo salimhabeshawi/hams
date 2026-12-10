@@ -8,6 +8,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -150,3 +151,9 @@ class DspProcessor {
 
 fun randomAudioSalt(random: SecureRandom = SecureRandom()): ByteArray =
     ByteArray(4).also(random::nextBytes)
+
+internal fun rmsToMeterLevel(rms: Float): Double {
+    if (!rms.isFinite() || rms <= 0f) return 0.0
+    val dbfs = 20.0 * log10(rms.toDouble())
+    return ((dbfs + 60.0) / 60.0).coerceIn(0.0, 1.0)
+}

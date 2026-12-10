@@ -20,6 +20,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   final Engine _engine = Engine();
   EngineSnapshot? _snapshot;
   Map<Object?, Object?>? _nativeReport;
+  List<String> _logs = const <String>[];
   StreamSubscription<Map<Object?, Object?>>? _events;
   Timer? _timer;
   bool _developer = false;
@@ -31,7 +32,12 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   @override
   void initState() {
     super.initState();
-    _events = _engine.eventStream.listen((_) => _refresh());
+    _events = _engine.eventStream.listen(
+      (_) => _refresh(),
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('Hams diagnostics event error: $error\n$stackTrace');
+      },
+    );
     _timer = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
     _refresh();
   }
@@ -47,14 +53,17 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
     try {
       final snapshot = await _engine.snapshot();
       final report = await _engine.diagnosticsReport();
+      final logs = await _engine.logs();
       if (mounted) {
         setState(() {
           _snapshot = snapshot;
           _nativeReport = report;
+          _logs = logs;
         });
       }
-    } on Object {
-      // The report remains useful while the engine is unavailable.
+    } on Object catch (error, stackTrace) {
+      debugPrint('Hams diagnostics refresh failed: $error\n$stackTrace');
+      // The previously captured report remains useful while the engine is unavailable.
     }
   }
 
@@ -78,6 +87,9 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
     'codec':
         _nativeReport?['codec'] ?? 'Opus 48 kHz mono, 32 kbps constrained VBR',
     'noiseReduction': widget.preferences.noiseReduction,
+    'recentLog': _logs.length > 40
+        ? _logs.sublist(_logs.length - 40)
+        : _logs,
   };
 
   Future<void> _copyReport() async {
@@ -136,6 +148,62 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
             title: Text('Per-listener health'),
             subtitle: Text(
               'No listener metrics are available until a session is active.',
+            ),
+          ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Connection log',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          await _engine.clearLogs();
+                          await _refresh();
+                        },
+                        child: const Text('Clear'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  if (_logs.isEmpty)
+                    const Text('No entries yet.')
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 240),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: _logs.reversed
+                              .take(60)
+                              .map(
+                                (line) => Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    line,
+                                    style: const TextStyle(
+                                      fontFamily: 'monospace',
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           ListTile(

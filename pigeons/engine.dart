@@ -17,6 +17,19 @@ class PingReply {
   String? version;
 }
 
+class RequestInfo {
+  String? deviceId;
+  String? name;
+  int? receivedAtMs;
+}
+
+class ListenerInfo {
+  String? deviceId;
+  String? name;
+  String? state;
+  bool? headphones;
+}
+
 class EngineSnapshot {
   String? state;
   String? sessionId;
@@ -28,6 +41,13 @@ class EngineSnapshot {
   bool? headphonesConnected;
   double? level;
   String? reason;
+  List<RequestInfo>? pendingRequests;
+  List<ListenerInfo>? listeners;
+}
+
+class NetworkStatus {
+  bool? wifiConnected;
+  bool? localNetworkReady;
 }
 
 class SpeakerAnnouncement {
@@ -48,6 +68,7 @@ class SpeakerAnnouncement {
 abstract class EngineApi {
   PingReply ping(PingRequest request);
   String version();
+  NetworkStatus networkStatus();
   EngineSnapshot snapshot();
   void startSpeaker(String deviceId, String name, String? title, String? pin, bool autoAccept);
   void stopSession();
@@ -59,4 +80,6 @@ abstract class EngineApi {
   void removeListener(String deviceId, bool block);
   void setMuted(bool muted);
   void setBoost(double boost);
+  List<String> logs();
+  void clearLogs();
 }
