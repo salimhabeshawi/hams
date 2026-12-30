@@ -1353,6 +1353,390 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{percent} percent'**
   String percentValue(String percent);
+
+  /// No description provided for @questionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions'**
+  String get questionsTitle;
+
+  /// No description provided for @allowQuestions.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow questions'**
+  String get allowQuestions;
+
+  /// No description provided for @questionSound.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound for new questions'**
+  String get questionSound;
+
+  /// No description provided for @questionSoundBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Listeners may hear it through your microphone.'**
+  String get questionSoundBody;
+
+  /// No description provided for @questionVibration.
+  ///
+  /// In en, this message translates to:
+  /// **'Vibrate for new questions'**
+  String get questionVibration;
+
+  /// No description provided for @messageEveryone.
+  ///
+  /// In en, this message translates to:
+  /// **'Message everyone'**
+  String get messageEveryone;
+
+  /// No description provided for @askEveryone.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask everyone'**
+  String get askEveryone;
+
+  /// No description provided for @yourMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message'**
+  String get yourMessage;
+
+  /// No description provided for @yourQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Your question'**
+  String get yourQuestion;
+
+  /// No description provided for @yourReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reply'**
+  String get yourReply;
+
+  /// No description provided for @yourAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer'**
+  String get yourAnswer;
+
+  /// No description provided for @reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply'**
+  String get reply;
+
+  /// No description provided for @send.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get send;
+
+  /// No description provided for @sendAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Send answer'**
+  String get sendAnswer;
+
+  /// No description provided for @markAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as answered'**
+  String get markAnswered;
+
+  /// No description provided for @answered.
+  ///
+  /// In en, this message translates to:
+  /// **'Answered'**
+  String get answered;
+
+  /// No description provided for @answers.
+  ///
+  /// In en, this message translates to:
+  /// **'Answers'**
+  String get answers;
+
+  /// No description provided for @share.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get share;
+
+  /// No description provided for @shareWithEveryone.
+  ///
+  /// In en, this message translates to:
+  /// **'Share with everyone, without the name'**
+  String get shareWithEveryone;
+
+  /// No description provided for @shareTotals.
+  ///
+  /// In en, this message translates to:
+  /// **'Share the totals with everyone'**
+  String get shareTotals;
+
+  /// No description provided for @stopTheirQuestions.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop their questions'**
+  String get stopTheirQuestions;
+
+  /// No description provided for @allowTheirQuestions.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow their questions'**
+  String get allowTheirQuestions;
+
+  /// No description provided for @stopAnswers.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop accepting answers'**
+  String get stopAnswers;
+
+  /// No description provided for @sentToEveryone.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to everyone'**
+  String get sentToEveryone;
+
+  /// No description provided for @askedEveryone.
+  ///
+  /// In en, this message translates to:
+  /// **'You asked everyone'**
+  String get askedEveryone;
+
+  /// No description provided for @closedQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'No longer accepting answers'**
+  String get closedQuestion;
+
+  /// No description provided for @earlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get earlier;
+
+  /// No description provided for @noQuestionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No questions yet'**
+  String get noQuestionsTitle;
+
+  /// No description provided for @noQuestionsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions from listeners will appear here. Everything is erased when the session ends.'**
+  String get noQuestionsBody;
+
+  /// No description provided for @askSpeakerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the speaker'**
+  String get askSpeakerTitle;
+
+  /// No description provided for @askSpeakerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your questions and the replies appear here. Everything is erased when the session ends.'**
+  String get askSpeakerBody;
+
+  /// No description provided for @speakerSeesName.
+  ///
+  /// In en, this message translates to:
+  /// **'The speaker sees your Hams name. Other listeners never do.'**
+  String get speakerSeesName;
+
+  /// No description provided for @messageFromSpeaker.
+  ///
+  /// In en, this message translates to:
+  /// **'Message from the speaker'**
+  String get messageFromSpeaker;
+
+  /// No description provided for @speakerAsks.
+  ///
+  /// In en, this message translates to:
+  /// **'The speaker asks'**
+  String get speakerAsks;
+
+  /// No description provided for @speakersReply.
+  ///
+  /// In en, this message translates to:
+  /// **'The speaker’s reply'**
+  String get speakersReply;
+
+  /// No description provided for @sharedByTheSpeaker.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared by the speaker'**
+  String get sharedByTheSpeaker;
+
+  /// No description provided for @sharedWithoutName.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared with everyone, without your name'**
+  String get sharedWithoutName;
+
+  /// No description provided for @sharedAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer shared by the speaker'**
+  String get sharedAnswer;
+
+  /// No description provided for @sending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get sending;
+
+  /// No description provided for @notSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent'**
+  String get notSent;
+
+  /// No description provided for @waitingForReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a reply'**
+  String get waitingForReply;
+
+  /// No description provided for @withdraw.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw'**
+  String get withdraw;
+
+  /// No description provided for @dismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get dismiss;
+
+  /// No description provided for @answerSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer sent'**
+  String get answerSent;
+
+  /// No description provided for @typedAnswers.
+  ///
+  /// In en, this message translates to:
+  /// **'Typed answers'**
+  String get typedAnswers;
+
+  /// No description provided for @choices.
+  ///
+  /// In en, this message translates to:
+  /// **'Choices'**
+  String get choices;
+
+  /// No description provided for @addChoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a choice'**
+  String get addChoice;
+
+  /// No description provided for @removeChoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this choice'**
+  String get removeChoice;
+
+  /// No description provided for @problemTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'This text is too long.'**
+  String get problemTooLong;
+
+  /// No description provided for @problemTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'You already have 5 questions waiting for a reply.'**
+  String get problemTooMany;
+
+  /// No description provided for @problemTooFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait 15 seconds between questions.'**
+  String get problemTooFast;
+
+  /// No description provided for @problemOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting. You can send when the connection is back.'**
+  String get problemOffline;
+
+  /// No description provided for @problemGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This question is no longer open.'**
+  String get problemGone;
+
+  /// No description provided for @problemChoices.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 2 to 6 different choices.'**
+  String get problemChoices;
+
+  /// No description provided for @problemAlreadyOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop accepting answers to your current question first.'**
+  String get problemAlreadyOpen;
+
+  /// No description provided for @problemUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This could not be sent. Try again.'**
+  String get problemUnavailable;
+
+  /// No description provided for @questionsOffForAll.
+  ///
+  /// In en, this message translates to:
+  /// **'The speaker has turned questions off.'**
+  String get questionsOffForAll;
+
+  /// No description provided for @questionsStoppedForYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You can’t send questions in this session.'**
+  String get questionsStoppedForYou;
+
+  /// No description provided for @questionsUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions are not available. The speaker may need a newer version of Hams.'**
+  String get questionsUnsupported;
+
+  /// No description provided for @listenerNotificationsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Hams can tell you silently when the speaker replies.'**
+  String get listenerNotificationsBody;
+
+  /// No description provided for @choiceNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Choice {number}'**
+  String choiceNumber(String number);
+
+  /// No description provided for @youAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'You answered: {answer}'**
+  String youAnswered(String answer);
+
+  /// No description provided for @answerCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 answer} other{{count} answers}}'**
+  String answerCount(int count);
+
+  /// No description provided for @unreadCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new item} other{{count} new items}}'**
+  String unreadCount(int count);
 }
 
 class _AppLocalizationsDelegate

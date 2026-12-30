@@ -13,8 +13,10 @@ import '../../core/persistence/app_preferences.dart';
 import '../../core/ui/expressive_widgets.dart';
 import '../../core/utils/adaptive.dart';
 import '../../platform/engine.dart';
+import '../questions/questions_controller.dart';
+import '../questions/questions_sheet.dart';
 
-enum _ListenerAction { alwaysAllow, remove, block }
+enum _ListenerAction { alwaysAllow, toggleQuestions, remove, block }
 
 typedef PermissionReader = Future<PermissionStatus> Function();
 
@@ -51,6 +53,9 @@ class _SpeakerScreenState extends State<SpeakerScreen>
   double _audioLevel = 0;
   bool? _networkReady;
   bool _autoAccept = false;
+  bool _questionsEnabled = true;
+  bool _questionsOpen = false;
+  late final _questions = QuestionsController(_engine);
   bool _pinEnabled = false;
   bool _pushToTalk = false;
   bool _pttPressed = false;
@@ -105,6 +110,7 @@ class _SpeakerScreenState extends State<SpeakerScreen>
     // Leaving while holding the button must not leave the microphone open.
     if (_pttPressed) unawaited(_engine.setMuted(true));
     if (_screenKeptOn) unawaited(_setScreenKeptOn(false));
+    _questions.dispose();
     _title.dispose();
     _pin.dispose();
     super.dispose();
@@ -163,6 +169,8 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         _announceNewRequests(value.pendingRequests ?? const <RequestInfo>[]);
         final keepOn = _live && widget.preferences.keepScreenOn;
         if (keepOn != _screenKeptOn) await _setScreenKeptOn(keepOn);
+        await _questions.update(value, active: _live);
+        if (_live && QuestionsController.openRequested) await _openQuestions();
       }
     } on Object catch (error, stackTrace) {
       debugPrint('Hams speaker refresh failed: $error\n$stackTrace');
@@ -175,6 +183,26 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         );
       }
     }
+  }
+
+  Future<void> _openQuestions() async {
+    QuestionsController.openRequested = false;
+    if (_questionsOpen || !mounted) return;
+    _questionsOpen = true;
+    unawaited(
+      showQuestions(
+        context,
+        _questions,
+        speaker: true,
+        onBlock: _block,
+      ).whenComplete(() => _questionsOpen = false),
+    );
+  }
+
+  Future<void> _block(String deviceId) async {
+    await widget.preferences.untrustListener(deviceId);
+    await _engine.setTrusted(deviceId, false);
+    await _engine.removeListener(deviceId, true);
   }
 
   void _announceNewRequests(List<RequestInfo> requests) {
@@ -309,6 +337,10 @@ class _SpeakerScreenState extends State<SpeakerScreen>
       }
       await _ensureNotifications();
       await _engine.setNoiseReduction(widget.preferences.noiseReduction);
+      await _engine.setQuestionAlerts(
+        sound: widget.preferences.questionSound,
+        vibration: widget.preferences.questionVibration,
+      );
       await _engine.startSpeaker(
         deviceId: widget.preferences.deviceId,
         name: widget.preferences.deviceName,
@@ -318,6 +350,7 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         trustedDeviceIds: [
           for (final item in widget.preferences.trustedListeners) item.deviceId,
         ],
+        questionsEnabled: _questionsEnabled,
       );
       _haptics.success();
       await _refresh();
@@ -502,6 +535,9 @@ class _SpeakerScreenState extends State<SpeakerScreen>
     final compact = windowSizeClass(context) == WindowSizeClass.compact;
     return Scaffold(
       appBar: AppBar(title: Text(context.l10n.speak)),
+      floatingActionButton: live
+          ? QuestionsButton(controller: _questions, onPressed: _openQuestions)
+          : null,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -565,7 +601,8 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         ? null
         : (_snapshot?.reason ?? _localFailureReason);
     return ListView(
-      padding: EdgeInsets.zero,
+      // Keeps the last control clear of the Questions button.
+      padding: EdgeInsets.only(bottom: live ? 88 : 0),
       children: [
         ColorBlockedCard(
           color: Theme.of(context).colorScheme.primaryContainer,
@@ -612,10 +649,9 @@ class _SpeakerScreenState extends State<SpeakerScreen>
               ),
             ),
           ),
-        if (!live) _buildSetup(context) else _buildLiveControls(context),
         if (failureReason != null)
           Padding(
-            padding: const EdgeInsets.only(top: 16),
+            padding: const EdgeInsets.only(bottom: 16),
             child: ExpressiveEmptyState(
               title: context.l10n.sessionUnavailableTitle,
               message: _failureMessage(failureReason),
@@ -623,6 +659,7 @@ class _SpeakerScreenState extends State<SpeakerScreen>
               action: _buildFailureAction(failureReason),
             ),
           ),
+        if (!live) _buildSetup(context) else _buildLiveControls(context),
         if (includeListeners) ...[
           const SizedBox(height: 24),
           ..._buildListenerChildren(context),
@@ -672,6 +709,11 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         title: Text(context.l10n.autoAccept),
         value: _autoAccept,
         onChanged: (value) => setState(() => _autoAccept = value),
+      ),
+      SwitchListTile(
+        title: Text(context.l10n.allowQuestions),
+        value: _questionsEnabled,
+        onChanged: (value) => setState(() => _questionsEnabled = value),
       ),
       const SizedBox(height: 12),
       Semantics(
@@ -778,12 +820,15 @@ class _SpeakerScreenState extends State<SpeakerScreen>
           listener.name ?? context.l10n.listenerFallbackName,
         );
         await _engine.setTrusted(deviceId, true);
+      case _ListenerAction.toggleQuestions:
+        await _engine.setQuestionsStopped(
+          deviceId,
+          listener.questionsStopped != true,
+        );
       case _ListenerAction.remove:
         await _engine.removeListener(deviceId, false);
       case _ListenerAction.block:
-        await widget.preferences.untrustListener(deviceId);
-        await _engine.setTrusted(deviceId, false);
-        await _engine.removeListener(deviceId, true);
+        await _block(deviceId);
     }
     await _refresh();
   }
@@ -799,7 +844,7 @@ class _SpeakerScreenState extends State<SpeakerScreen>
 
   Widget _buildListeners(BuildContext context) {
     return ListView(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.only(bottom: 88),
       children: _buildListenerChildren(context),
     );
   }
@@ -913,6 +958,14 @@ class _SpeakerScreenState extends State<SpeakerScreen>
                   PopupMenuItem(
                     value: _ListenerAction.alwaysAllow,
                     child: Text(context.l10n.alwaysAllow),
+                  ),
+                  PopupMenuItem(
+                    value: _ListenerAction.toggleQuestions,
+                    child: Text(
+                      listener.questionsStopped == true
+                          ? context.l10n.allowTheirQuestions
+                          : context.l10n.stopTheirQuestions,
+                    ),
                   ),
                   PopupMenuItem(
                     value: _ListenerAction.remove,

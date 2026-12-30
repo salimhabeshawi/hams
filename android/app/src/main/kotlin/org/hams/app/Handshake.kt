@@ -26,6 +26,8 @@ object JoinProtocol {
     const val REKEY = "REKEY"
     const val SESSION_INFO = "SESSION_INFO"
     const val LISTENER_STATUS = "LISTENER_STATUS"
+    /** Encrypted for one listener: `{data}`, see [ChatCipher]. */
+    const val CHAT = "CHAT"
     const val AAD = "hams-join"
 }
 

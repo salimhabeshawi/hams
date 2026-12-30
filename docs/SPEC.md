@@ -75,6 +75,7 @@ Framing: 4-byte big-endian length + JSON. Heartbeat `PING`/`PONG` every 2 s; con
 - `STATE {state:"live"|"paused"|"ended"}`, `REKEY {epoch, wrappedSessionKey}`, `KICK {reason}`, `LEAVE`
 - `RENAME {name}`, `LISTENER_STATUS {headphones:bool, buffering:bool}`
 - `SESSION_INFO {title, speakerName, listenerCount}` (never other listeners' names).
+- `CHAT {data}`: questions and answers, encrypted for one listener (5.10).
 Rules: max 50 admitted listeners (`full` otherwise). Declined listener: 60 s cooldown for that `deviceId`. "Remove" = kicked, can ask again after 5 minutes. "Block" = refused until session ends. Wrong PIN 5 times = 60 s lockout for that `deviceId`; a wrong PIN is reported to the listener without bothering the speaker.
 
 ### 5.6 Admission
@@ -89,6 +90,28 @@ Packet: `'H','M', ver(u8), type(u8: 1 audio, 2 hello), listenerId(u16), epoch(u8
 
 ### 5.9 Reconnect
 Listener auto-reconnects on drop with backoff 1 s, 2 s, 3 s, then every 5 s, for up to 10 minutes, to the same speaker (matched by `deviceId`; rediscovered if its IP changed). The speaker keeps a dropped listener's admission valid for 10 minutes so no re-approval is needed. Stop reconnecting immediately when the session `ended` or the listener was kicked/blocked/declined, and show the reason. If the speaker restarts a new session, trusted/auto-accept rules apply; otherwise a new request is needed.
+
+### 5.10 Questions and answers
+The speaker's phone holds everything, in memory only, and erases it when the session ends. Nothing is logged or saved. It survives a reconnect.
+
+Listener asks:
+- One question gets one reply; a follow-up is a new question. A question can be withdrawn until it is answered.
+- The speaker sees the listener's Hams name. Other listeners never see it.
+- Limits per listener: one question every 15 seconds, at most 5 unanswered. Questions and answers up to 300 characters, replies and messages up to 500, choices up to 80. Text and emoji only.
+- The speaker replies, or marks the question as answered. A reply is private until the speaker shares it with everyone, without the name.
+- The speaker can turn questions off for everyone (on at first), or stop one listener's questions while they keep listening. "Block for this session" also disconnects them.
+
+Speaker to everyone:
+- "Message everyone" sends a text. "Ask everyone" sends a question with typed answers or 2 to 6 choices.
+- One open question at a time, one answer per listener, closed by the speaker. The speaker sees names, and can share the totals or one typed answer without names.
+- Late joiners receive the open question and everything already shared.
+
+Transport: `CHAT` messages on the control channel, with a JSON body encrypted by AES-128-GCM. The key is HKDF-SHA256 of that connection's shared secret with info `hams-chat`. The additional data is the direction and a message counter, so replayed or reflected messages fail. Operations: `HELLO`, `ASK`, `WITHDRAW`, `ANSWER` from the listener; `SYNC` (only what changed) and `REJECT` from the speaker. Private items belong to a random token given to the listener, not to its `deviceId`.
+
+Notifications:
+- Speaker: pop-up, sound and vibration for new questions, at most once every 10 seconds, grouped, with a reply field. Sound and vibration each have a switch in Settings, on at first. Answers only raise the count in the app. No notification while the list is open.
+- Listener: one silent notification, only while Hams is in the background, without any text from the speaker.
+- While a phone is locked, only "New question" is shown, without a name, the text or a reply field.
 
 ## 6. Audio pipeline
 
@@ -159,8 +182,10 @@ Discovery: list of nearby speakers as cards (avatar, name, title, lock icon if P
 Select → (PIN dialog if needed) → "Waiting for approval…" (wavy progress, Cancel) → Connected screen: visualizer, speaker avatar/name/title, status chip (Live / Speaker paused / Reconnecting / Waiting for headphones), Boost slider with 100/200/300/400% marks plus hearing-safety chip, estimated delay (small, optional), Disconnect button. If the speaker is not on the list yet, auto-retry silently.
 Declined/blocked/full/wrong PIN/session ended each show a clear message and next step.
 
+Both live screens have a "Questions" button with an unread count. It opens a sheet with the list and everything in 5.10.
+
 ### 9.7 Settings
-Appearance (Theme color grid, Light/System/Dark connected button group, "AMOLED black" switch enabled only when dark is active). Device (name, "Surprise me", avatar preview). Audio: speaker (default mic type, noise reduction), listener (default Boost). Connection (default Auto-accept, trusted listeners list with remove, blocked-this-session info). Feedback (haptics on/off, sounds on/off). Keep screen on during sessions. Help (guides, Keep Hams running, troubleshooting). Diagnostics. About. Reset app data (confirmation).
+Appearance (Theme color grid, Light/System/Dark connected button group, "AMOLED black" switch enabled only when dark is active). Device (name, "Surprise me", avatar preview). Audio: speaker (default mic type, noise reduction), listener (default Boost). Connection (default Auto-accept, trusted listeners list with remove, blocked-this-session info). Feedback (haptics on/off, sounds on/off). Questions (sound, vibration). Keep screen on during sessions. Help (guides, Keep Hams running, troubleshooting). Diagnostics. About. Reset app data (confirmation).
 
 ### 9.8 About
 App name and tagline, version, "Free and open source (GPL-3.0)", "No ads, no tracking, works offline", link to source repo (placeholder constant), licenses page (Flutter license page plus native library notices).
@@ -183,7 +208,7 @@ Local interfaces and IPs, active discovery methods and what they found, session 
 - App icon: adaptive icon (with monochrome/themed layer): a rounded cookie-shaped blue background and a white mark of three rising concentric sound arcs from a soft dot that subtly reads as an H. Supply as vector assets and configure `flutter_launcher_icons`. Splash: app icon on theme background via `flutter_native_splash` (Android 12+ API).
 
 ## 11. Permissions (request just-in-time with a rationale screen; never at app launch)
-Manifest: `INTERNET`, `ACCESS_NETWORK_STATE`, `CHANGE_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`, `WAKE_LOCK`, `MODIFY_AUDIO_SETTINGS`, `RECORD_AUDIO` (speaker only, requested when going live for the first time), `POST_NOTIFICATIONS` (API 33+), `BLUETOOTH_CONNECT` (API 31+, only when a Bluetooth route needs it), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`. Do NOT request location or nearby-Wi-Fi permissions unless real-device testing proves they are required; if so, record it in `docs/DECISIONS.md`. Handle "permanently denied" with a button to app settings.
+Manifest: `INTERNET`, `ACCESS_NETWORK_STATE`, `CHANGE_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`, `WAKE_LOCK`, `MODIFY_AUDIO_SETTINGS`, `RECORD_AUDIO` (speaker only, requested when going live for the first time), `POST_NOTIFICATIONS` (API 33+), `BLUETOOTH_CONNECT` (API 31+, only when a Bluetooth route needs it), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `VIBRATE` (new questions, before Android 8). Do NOT request location or nearby-Wi-Fi permissions unless real-device testing proves they are required; if so, record it in `docs/DECISIONS.md`. Handle "permanently denied" with a button to app settings.
 
 ## 12. Persistence (`shared_preferences`)
 deviceId, deviceName, theme seed, theme mode, AMOLED flag, haptics flag, sounds flag, keep-screen-on, listener Boost, default mic type, auto-accept default, trusted listener list (deviceId + last known name + date), onboarding-done flag, per-role guide-done flags, last session title. Never persisted: PIN, audio, IP addresses, real device names.

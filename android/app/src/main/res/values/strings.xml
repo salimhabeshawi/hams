@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_questions">Questions</string>
+    <string name="channel_answers">Replies and messages</string>
+    <string name="question_new">New question</string>
+    <string name="reply">Reply</string>
+    <string name="reply_too_long">Not sent: use 500 characters or fewer</string>
+    <string name="reply_failed">Reply not sent</string>
+    <string name="answer_reply">The speaker answered your question</string>
+    <string name="answer_message">New message from the speaker</string>
+    <string name="answer_question">The speaker asked a question</string>
+    <plurals name="questions_new">
+        <item quantity="one">%d new question</item>
+        <item quantity="other">%d new questions</item>
+    </plurals>
+    <plurals name="updates_new">
+        <item quantity="one">%d new update from the speaker</item>
+        <item quantity="other">%d new updates from the speaker</item>
+    </plurals>
+</resources>

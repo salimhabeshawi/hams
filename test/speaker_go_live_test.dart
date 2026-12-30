@@ -74,6 +74,20 @@ class _FakeEngine extends Engine {
       calls.add('screen:$enabled');
 
   @override
+  Future<ChatState> chat() async =>
+      ChatState(revision: 0, online: true, enabled: true, items: <ChatItem>[]);
+
+  @override
+  Future<void> setQuestionAlerts({
+    required bool sound,
+    required bool vibration,
+  }) async => calls.add('alerts:$sound:$vibration');
+
+  @override
+  Future<void> setQuestionsStopped(String deviceId, bool stopped) async =>
+      calls.add('stopped:$deviceId:$stopped');
+
+  @override
   Future<void> setNoiseReduction(bool enabled) async {}
 
   @override
@@ -92,7 +106,9 @@ class _FakeEngine extends Engine {
     String? pin,
     required bool autoAccept,
     List<String> trustedDeviceIds = const <String>[],
+    bool questionsEnabled = true,
   }) async {
+    calls.add('questions:$questionsEnabled');
     lastPin = pin;
     lastTrusted = trustedDeviceIds;
     startSpeakerCalls++;
@@ -235,6 +251,11 @@ void main() {
     expect(engine.calls, contains('trusted:l1:true'));
 
     await _tapVisible(tester, find.byTooltip('Listener options'));
+    await tester.tap(find.text('Stop their questions'));
+    await tester.pumpAndSettle();
+    expect(engine.calls, contains('stopped:l1:true'));
+
+    await _tapVisible(tester, find.byTooltip('Listener options'));
     await tester.tap(find.text('Block for this session'));
     await tester.pumpAndSettle();
     expect(prefs.trustedListeners, isEmpty);
@@ -272,10 +293,13 @@ void main() {
     expect(find.text('Use 4 to 6 digits.'), findsOneWidget);
     await tester.enterText(pin, '1234');
     await tester.pumpAndSettle();
+    await prefs.setQuestionSound(false);
+    await _tapVisible(tester, find.text('Allow questions'));
     await _tapVisible(tester, find.text('Go live'));
     expect(engine.startSpeakerCalls, 1);
     expect(engine.lastPin, '1234');
     expect(engine.lastTrusted, ['friend']);
+    expect(engine.calls, containsAll(['questions:false', 'alerts:false:true']));
   });
 
   testWidgets('screen stays on during a session only when chosen', (

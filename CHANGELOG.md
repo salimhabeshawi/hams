@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Listeners can send text questions and the speaker can reply privately or share
+  the reply without a name. The speaker can also message or ask everyone. Texts
+  are encrypted for each listener and erased when the session ends.
 - Listeners now reconnect for ten minutes after every drop, including in the
   background, and rejoin without a second approval.
 - Ending a session tells listeners at once instead of leaving them reconnecting.

@@ -690,4 +690,226 @@ class AppLocalizationsEn extends AppLocalizations {
   String percentValue(String percent) {
     return '$percent percent';
   }
+
+  @override
+  String get questionsTitle => 'Questions';
+
+  @override
+  String get allowQuestions => 'Allow questions';
+
+  @override
+  String get questionSound => 'Sound for new questions';
+
+  @override
+  String get questionSoundBody =>
+      'Listeners may hear it through your microphone.';
+
+  @override
+  String get questionVibration => 'Vibrate for new questions';
+
+  @override
+  String get messageEveryone => 'Message everyone';
+
+  @override
+  String get askEveryone => 'Ask everyone';
+
+  @override
+  String get yourMessage => 'Your message';
+
+  @override
+  String get yourQuestion => 'Your question';
+
+  @override
+  String get yourReply => 'Your reply';
+
+  @override
+  String get yourAnswer => 'Your answer';
+
+  @override
+  String get reply => 'Reply';
+
+  @override
+  String get send => 'Send';
+
+  @override
+  String get sendAnswer => 'Send answer';
+
+  @override
+  String get markAnswered => 'Mark as answered';
+
+  @override
+  String get answered => 'Answered';
+
+  @override
+  String get answers => 'Answers';
+
+  @override
+  String get share => 'Share';
+
+  @override
+  String get shareWithEveryone => 'Share with everyone, without the name';
+
+  @override
+  String get shareTotals => 'Share the totals with everyone';
+
+  @override
+  String get stopTheirQuestions => 'Stop their questions';
+
+  @override
+  String get allowTheirQuestions => 'Allow their questions';
+
+  @override
+  String get stopAnswers => 'Stop accepting answers';
+
+  @override
+  String get sentToEveryone => 'Sent to everyone';
+
+  @override
+  String get askedEveryone => 'You asked everyone';
+
+  @override
+  String get closedQuestion => 'No longer accepting answers';
+
+  @override
+  String get earlier => 'Earlier';
+
+  @override
+  String get noQuestionsTitle => 'No questions yet';
+
+  @override
+  String get noQuestionsBody =>
+      'Questions from listeners will appear here. Everything is erased when the session ends.';
+
+  @override
+  String get askSpeakerTitle => 'Ask the speaker';
+
+  @override
+  String get askSpeakerBody =>
+      'Your questions and the replies appear here. Everything is erased when the session ends.';
+
+  @override
+  String get speakerSeesName =>
+      'The speaker sees your Hams name. Other listeners never do.';
+
+  @override
+  String get messageFromSpeaker => 'Message from the speaker';
+
+  @override
+  String get speakerAsks => 'The speaker asks';
+
+  @override
+  String get speakersReply => 'The speaker’s reply';
+
+  @override
+  String get sharedByTheSpeaker => 'Shared by the speaker';
+
+  @override
+  String get sharedWithoutName => 'Shared with everyone, without your name';
+
+  @override
+  String get sharedAnswer => 'Answer shared by the speaker';
+
+  @override
+  String get sending => 'Sending…';
+
+  @override
+  String get notSent => 'Not sent';
+
+  @override
+  String get waitingForReply => 'Waiting for a reply';
+
+  @override
+  String get withdraw => 'Withdraw';
+
+  @override
+  String get dismiss => 'Dismiss';
+
+  @override
+  String get answerSent => 'Answer sent';
+
+  @override
+  String get typedAnswers => 'Typed answers';
+
+  @override
+  String get choices => 'Choices';
+
+  @override
+  String get addChoice => 'Add a choice';
+
+  @override
+  String get removeChoice => 'Remove this choice';
+
+  @override
+  String get problemTooLong => 'This text is too long.';
+
+  @override
+  String get problemTooMany =>
+      'You already have 5 questions waiting for a reply.';
+
+  @override
+  String get problemTooFast => 'Wait 15 seconds between questions.';
+
+  @override
+  String get problemOffline =>
+      'Reconnecting. You can send when the connection is back.';
+
+  @override
+  String get problemGone => 'This question is no longer open.';
+
+  @override
+  String get problemChoices => 'Enter 2 to 6 different choices.';
+
+  @override
+  String get problemAlreadyOpen =>
+      'Stop accepting answers to your current question first.';
+
+  @override
+  String get problemUnavailable => 'This could not be sent. Try again.';
+
+  @override
+  String get questionsOffForAll => 'The speaker has turned questions off.';
+
+  @override
+  String get questionsStoppedForYou =>
+      'You can’t send questions in this session.';
+
+  @override
+  String get questionsUnsupported =>
+      'Questions are not available. The speaker may need a newer version of Hams.';
+
+  @override
+  String get listenerNotificationsBody =>
+      'Hams can tell you silently when the speaker replies.';
+
+  @override
+  String choiceNumber(String number) {
+    return 'Choice $number';
+  }
+
+  @override
+  String youAnswered(String answer) {
+    return 'You answered: $answer';
+  }
+
+  @override
+  String answerCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count answers',
+      one: '1 answer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String unreadCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new items',
+      one: '1 new item',
+    );
+    return '$_temp0';
+  }
 }

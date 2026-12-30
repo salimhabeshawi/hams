@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -18,6 +20,8 @@ import '../features/speaker/speaker_screen.dart';
 import '../features/listener/listener_screen.dart';
 import '../features/help/help_screen.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
+import '../features/questions/questions_controller.dart';
+import '../platform/engine.dart';
 
 class HamsApp extends StatefulWidget {
   const HamsApp({super.key, this.preferences});
@@ -107,7 +111,7 @@ class _ThemedApp extends StatefulWidget {
   State<_ThemedApp> createState() => _ThemedAppState();
 }
 
-class _ThemedAppState extends State<_ThemedApp> {
+class _ThemedAppState extends State<_ThemedApp> with WidgetsBindingObserver {
   late ThemeSeed seed = widget.preferences.themeSeed;
   late AppThemeMode mode = widget.preferences.themeMode;
   late bool amoled = widget.preferences.amoled;
@@ -148,7 +152,37 @@ class _ThemedAppState extends State<_ThemedApp> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openTappedQuestions());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _openTappedQuestions();
+  }
+
+  /// A tapped notification leads to the list, whatever screen is showing.
+  Future<void> _openTappedQuestions() async {
+    String? role;
+    try {
+      role = await Engine().takeOpenQuestions();
+    } on Exception catch (error) {
+      debugPrint('Hams notification tap check failed: $error');
+    }
+    if (role == null || !mounted) return;
+    QuestionsController.openRequested = true;
+    final path = role == 'speaker' ? '/speak' : '/listen';
+    final matches = _router.routerDelegate.currentConfiguration;
+    if (matches.isNotEmpty && matches.last.matchedLocation == path) return;
+    _router.go('/');
+    unawaited(_router.push(path));
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _router.dispose();
     super.dispose();
   }

@@ -57,6 +57,18 @@ class AppPreferences {
   bool get noiseReduction => _prefs.getBool('noiseReduction') ?? false;
   Future<void> setNoiseReduction(bool value) async =>
       _prefs.setBool('noiseReduction', value);
+  bool get questionSound => _prefs.getBool('questionSound') ?? true;
+  Future<void> setQuestionSound(bool value) async =>
+      _prefs.setBool('questionSound', value);
+  bool get questionVibration => _prefs.getBool('questionVibration') ?? true;
+  Future<void> setQuestionVibration(bool value) async =>
+      _prefs.setBool('questionVibration', value);
+
+  /// The listener was already asked whether replies may notify.
+  bool get replyNotificationsAsked =>
+      _prefs.getBool('replyNotificationsAsked') ?? false;
+  Future<void> setReplyNotificationsAsked() async =>
+      _prefs.setBool('replyNotificationsAsked', true);
   double get boost => (_prefs.getDouble('boost') ?? 2).clamp(1, 4).toDouble();
   Future<void> setBoost(double value) async => _prefs.setDouble('boost', value);
 

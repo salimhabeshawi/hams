@@ -136,26 +136,38 @@ object Json {
 
     private class Parser(private val text: String) {
         private var i = 0
+        private var depth = 0
         fun objectValue(): Map<String, Any?> {
-            skip('{'); val result = linkedMapOf<String, Any?>()
+            nest(); skip('{'); val result = linkedMapOf<String, Any?>()
             skipWhitespace()
             while (peek() != '}') {
                 val key = string(); skip(':'); result[key] = value(); skipWhitespace()
                 if (peek() == ',') { i++; skipWhitespace() } else break
             }
-            skip('}'); return result
+            skip('}'); depth--; return result
         }
         private fun value(): Any? {
             skipWhitespace()
             return when (peek()) {
                 '"' -> string()
                 '{' -> objectValue()
+                '[' -> list()
                 't' -> { i += 4; true }
                 'f' -> { i += 5; false }
                 'n' -> { i += 4; null }
                 else -> number()
             }
         }
+        private fun list(): List<Any?> {
+            nest(); skip('['); val result = mutableListOf<Any?>()
+            while (peek() != ']') {
+                result.add(value())
+                if (peek() == ',') i++ else break
+            }
+            skip(']'); depth--; return result
+        }
+        /** Deeper nesting is never sent, and could exhaust the stack. */
+        private fun nest() { require(++depth <= 16) { "nested too deeply" } }
         private fun number(): Number {
             val start = i
             while (i < text.length && "-+.0123456789eE".contains(text[i])) i++

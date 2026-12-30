@@ -6,17 +6,28 @@ import 'package:flutter/material.dart';
 import '../../core/l10n/l10n.dart';
 
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/feedback/haptics_service.dart';
 import '../../core/persistence/app_preferences.dart';
 import '../../core/ui/expressive_widgets.dart';
 import '../../core/utils/adaptive.dart';
 import '../../platform/engine.dart';
+import '../questions/questions_controller.dart';
+import '../questions/questions_sheet.dart';
 
 class ListenerScreen extends StatefulWidget {
-  const ListenerScreen({required this.preferences, this.engine, super.key});
+  const ListenerScreen({
+    required this.preferences,
+    this.engine,
+    this.checkNotification,
+    this.requestNotification,
+    super.key,
+  });
   final AppPreferences preferences;
   final Engine? engine;
+  final Future<PermissionStatus> Function()? checkNotification;
+  final Future<PermissionStatus> Function()? requestNotification;
 
   @override
   State<ListenerScreen> createState() => _ListenerScreenState();
@@ -33,6 +44,8 @@ class _ListenerScreenState extends State<ListenerScreen>
   double _audioLevel = 0;
   late double _boost = widget.preferences.boost;
   bool _refreshing = false;
+  bool _questionsOpen = false;
+  late final _questions = QuestionsController(_engine);
   bool _safetyAcknowledged = false;
   bool _safetyDialogOpen = false;
   bool _screenKeptOn = false;
@@ -68,6 +81,7 @@ class _ListenerScreenState extends State<ListenerScreen>
     _timer?.cancel();
     _events?.cancel();
     if (_screenKeptOn) unawaited(_setScreenKeptOn(false));
+    _questions.dispose();
     super.dispose();
   }
 
@@ -152,6 +166,8 @@ class _ListenerScreenState extends State<ListenerScreen>
         if (_inSession != inSession) _haptics.success();
         final keepOn = _inSession && widget.preferences.keepScreenOn;
         if (keepOn != _screenKeptOn) await _setScreenKeptOn(keepOn);
+        await _questions.update(snapshot, active: _inSession);
+        if (_inSession && QuestionsController.openRequested) _openQuestions();
       }
     } on Object catch (error, stackTrace) {
       debugPrint('Hams listener refresh failed: $error\n$stackTrace');
@@ -165,6 +181,54 @@ class _ListenerScreenState extends State<ListenerScreen>
       }
     } finally {
       _refreshing = false;
+    }
+  }
+
+  void _openQuestions() {
+    QuestionsController.openRequested = false;
+    if (_questionsOpen || !mounted) return;
+    _questionsOpen = true;
+    unawaited(
+      showQuestions(
+        context,
+        _questions,
+        speaker: false,
+        onAsked: _offerReplyNotifications,
+      ).whenComplete(() => _questionsOpen = false),
+    );
+  }
+
+  /// Asked once, after the first question, when a reply is worth waiting for.
+  Future<void> _offerReplyNotifications() async {
+    if (widget.preferences.replyNotificationsAsked) return;
+    try {
+      final status =
+          await (widget.checkNotification?.call() ??
+              Permission.notification.status);
+      await widget.preferences.setReplyNotificationsAsked();
+      if (!status.isDenied || !mounted) return;
+      final allowed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(context.l10n.notificationsRationaleTitle),
+          content: Text(context.l10n.listenerNotificationsBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.notNow),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(context.l10n.allow),
+            ),
+          ],
+        ),
+      );
+      if (allowed != true) return;
+      await (widget.requestNotification?.call() ??
+          Permission.notification.request());
+    } on Object catch (error) {
+      debugPrint('Hams reply notification request failed: $error');
     }
   }
 
@@ -276,6 +340,9 @@ class _ListenerScreenState extends State<ListenerScreen>
   Widget build(BuildContext context) {
     final connected = _inSession;
     return Scaffold(
+      floatingActionButton: connected
+          ? QuestionsButton(controller: _questions, onPressed: _openQuestions)
+          : null,
       appBar: AppBar(
         title: Text(context.l10n.listen),
         actions: [
@@ -441,7 +508,8 @@ class _ListenerScreenState extends State<ListenerScreen>
     if (!headphones) return _buildHeadphoneBlock(context);
     if (_snapshot?.state == 'interrupted') return _buildInterrupted(context);
     return ListView(
-      padding: EdgeInsets.zero,
+      // Keeps Disconnect clear of the Questions button.
+      padding: const EdgeInsets.only(bottom: 88),
       children: [
         ColorBlockedCard(
           color: Theme.of(context).colorScheme.secondaryContainer,

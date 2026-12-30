@@ -60,6 +60,28 @@ Two phones, connected as above.
 6. **Mute:** mute from the notification, then check the button in the app, and the
    other way round.
 
+## Questions check
+
+Two phones, connected as above; use a third for step 3 if you can.
+
+1. **Ask:** the listener sends a question with an emoji and two lines. The speaker
+   gets a pop-up with sound and vibration and sees the Hams name. Listen for how
+   much of the sound reaches the listener, then turn sound off in Settings.
+2. **Reply:** reply once from the notification and once in the app. With Hams in
+   the background, the listener gets a silent notification.
+3. **Share:** share a reply. Another listener sees it without a name.
+4. **Lock screen:** lock the speaker's phone and ask again. Only "New question"
+   shows, also for a question that arrived before locking. Unlock: the text returns.
+5. **Everyone:** send a message, then ask with typed answers and with choices.
+   Share an answer and the totals.
+6. **Limits:** ask twice within 15 seconds, then six times without a reply. Use
+   "Stop their questions" and check that the audio continues.
+7. **Reconnect:** turn the hotspot off for 30 seconds. All items are still there.
+8. **End:** end the session and start again. The list is empty on both phones and
+   no question notification remains.
+9. **Older version:** connect a phone without this feature. Audio works, and the
+   newer listener is told that questions are not available.
+
 ## Manual release checklist
 
 **Setup:** one speaker phone and three or four listener phones on a real local

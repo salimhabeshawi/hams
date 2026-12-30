@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -94,6 +95,7 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                    "takeOpenQuestions" -> result.success(SessionEngine.takeOpenQuestions())
                     "setKeepScreenOn" -> {
                         if (call.argument<Boolean>("enabled") == true) {
                             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -164,6 +166,33 @@ class MainActivity : FlutterActivity() {
         } catch (error: Throwable) {
             HamsLog.error("permission", "permission callback failed: ${error.javaClass.simpleName}")
         }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // A recreated activity gets its old intent again; only a fresh tap counts.
+        if (savedInstanceState == null) noteQuestionTap(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        noteQuestionTap(intent)
+    }
+
+    private fun noteQuestionTap(intent: Intent?) {
+        if (intent?.action == QuestionNotifier.ACTION_OPEN_QUESTIONS) {
+            SessionEngine.requestOpenQuestions()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        SessionEngine.setAppVisible(true)
+    }
+
+    override fun onStop() {
+        SessionEngine.setAppVisible(false)
+        super.onStop()
     }
 
     override fun onDestroy() {

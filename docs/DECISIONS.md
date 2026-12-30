@@ -287,3 +287,35 @@ All twelve audit findings were addressed in one pass:
   configured blue gave the light-blue mark too little contrast.
 - Notification texts remain in Kotlin; every Flutter screen now uses the ARB file.
   `main.dart` keeps English fallbacks, because it runs when no locale is available.
+
+## Questions and answers
+
+- Hams plays the alert sound itself. The live session holds exclusive audio focus,
+  and Android plays no notification sounds during that. Giving up exclusive focus
+  would also let every other app's sounds into the microphone. The sound still
+  respects Do Not Disturb, the ringer volume and a silenced channel.
+- Android hides private text on the lock screen only if the phone's own setting
+  says so. Notifications are therefore posted again without text whenever the
+  screen turns off or locks, and in full after unlocking.
+- Vibration has two notification channels, because Android does not allow an app
+  to change a channel after creating it. Only the one in use exists.
+- Alerts within 10 seconds of the last one appear without sound, vibration or
+  pop-up. At most 20 questions are listed; the summary shows the full number.
+- Private replies follow a random token instead of the `deviceId`, which is sent
+  unencrypted while joining. A listener who restarts Hams gets a new token and no
+  longer sees earlier private questions. Limits still follow the `deviceId`.
+- The encryption stops others on the network from reading along. Like the audio
+  key, it relies on an unauthenticated key agreement, so it does not stop an
+  attacker who actively impersonates the speaker during joining.
+- Names are hidden on screen and never sent to other listeners. With few listeners
+  or live totals, people may still guess who wrote something.
+- Blocking a listener also removes their unanswered questions from the list.
+- Totals keep updating after they are shared. Sharing another typed answer
+  replaces the one shared before.
+- An update carries at most the latest 150 items, which keeps it within one frame.
+- Listeners are asked for the notification permission once, after their first
+  question. Without it, the count in the app still works.
+- New notification texts are in Android's `strings.xml`, because they are shown
+  while Flutter may not be running.
+- A setup problem on the Speak screen now appears above the form, so that the
+  longer form does not push it out of view.

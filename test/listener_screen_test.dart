@@ -27,6 +27,8 @@ class _FakeEngine extends Engine {
     headphonesConnected: true,
   );
   @override
+  Future<ChatState> chat() async => ChatState(items: <ChatItem>[]);
+  @override
   Future<void> discover() async {}
   @override
   Future<List<SpeakerAnnouncement>> speakers() async => [];

@@ -32,6 +32,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late bool haptics = widget.preferences.haptics;
   late bool keepScreenOn = widget.preferences.keepScreenOn;
   late bool noiseReduction = widget.preferences.noiseReduction;
+  late bool questionSound = widget.preferences.questionSound;
+  late bool questionVibration = widget.preferences.questionVibration;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(context.l10n.settingsTitle)),
@@ -185,6 +187,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const Divider(height: 32),
         Text(
+          context.l10n.questionsTitle,
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        SwitchListTile(
+          title: Text(context.l10n.questionSound),
+          subtitle: Text(context.l10n.questionSoundBody),
+          value: questionSound,
+          onChanged: (value) async {
+            await widget.preferences.setQuestionSound(value);
+            setState(() => questionSound = value);
+            await _applyQuestionAlerts();
+          },
+        ),
+        SwitchListTile(
+          title: Text(context.l10n.questionVibration),
+          value: questionVibration,
+          onChanged: (value) async {
+            await widget.preferences.setQuestionVibration(value);
+            setState(() => questionVibration = value);
+            await _applyQuestionAlerts();
+          },
+        ),
+        const Divider(height: 32),
+        Text(
           context.l10n.trustedListeners,
           style: Theme.of(context).textTheme.headlineSmall
               ?.copyWith(fontWeight: FontWeight.w800),
@@ -227,6 +254,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await widget.preferences.setThemeMode(value);
     setState(() => mode = value);
     widget.onThemeChanged();
+  }
+
+  Future<void> _applyQuestionAlerts() async {
+    try {
+      await Engine().setQuestionAlerts(
+        sound: questionSound,
+        vibration: questionVibration,
+      );
+    } on PlatformException catch (error) {
+      debugPrint('Hams question alerts failed: ${error.code}');
+    }
   }
 
   Future<void> _untrust(TrustedListener listener) async {

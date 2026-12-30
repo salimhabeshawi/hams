@@ -5,6 +5,9 @@ import 'engine.g.dart';
 
 export 'engine.g.dart'
     show
+        ChatAnswer,
+        ChatItem,
+        ChatState,
         EngineSnapshot,
         ListenerInfo,
         NetworkStatus,
@@ -56,6 +59,7 @@ class Engine {
     String? pin,
     required bool autoAccept,
     List<String> trustedDeviceIds = const <String>[],
+    bool questionsEnabled = true,
   }) => _api.startSpeaker(
     deviceId,
     name,
@@ -63,6 +67,7 @@ class Engine {
     pin,
     autoAccept,
     trustedDeviceIds,
+    questionsEnabled,
   );
 
   Future<void> stopSession() => _api.stopSession();
@@ -92,6 +97,40 @@ class Engine {
   Future<void> resumeAudio() => _api.resumeAudio();
   Future<void> setMuted(bool muted) => _api.setMuted(muted);
   Future<void> setBoost(double boost) => _api.setBoost(boost);
+
+  Future<ChatState> chat() => _api.chat();
+
+  /// While the list is on screen, new questions do not notify.
+  Future<void> setChatOpen(bool open) => _api.setChatOpen(open);
+  Future<void> setQuestionAlerts({
+    required bool sound,
+    required bool vibration,
+  }) => _api.setQuestionAlerts(sound, vibration);
+  Future<void> setQuestionsEnabled(bool enabled) =>
+      _api.setQuestionsEnabled(enabled);
+  Future<void> setQuestionsStopped(String deviceId, bool stopped) =>
+      _api.setQuestionsStopped(deviceId, stopped);
+
+  /// The calls below return a problem code, or null when they worked.
+  Future<String?> askQuestion(String text) => _api.askQuestion(text);
+  Future<String?> withdrawQuestion(String id) => _api.withdrawQuestion(id);
+  Future<String?> answerPoll(String id, {String? text, int? choice}) =>
+      _api.answerPoll(id, text, choice);
+  Future<String?> replyToQuestion(String id, String text) =>
+      _api.replyToQuestion(id, text);
+  Future<String?> messageEveryone(String text) => _api.messageEveryone(text);
+  Future<String?> askEveryone(String text, List<String> choices) =>
+      _api.askEveryone(text, choices);
+
+  Future<void> markAnswered(String id) => _api.markAnswered(id);
+  Future<void> shareItem(String id, {String? answerId, required bool shared}) =>
+      _api.shareItem(id, answerId, shared);
+  Future<void> closePoll(String id) => _api.closePoll(id);
+
+  /// True once after a question notification was tapped during a session.
+  Future<String?> takeOpenQuestions() =>
+      const MethodChannel('hams/settings')
+          .invokeMethod<String>('takeOpenQuestions');
 
   Future<List<String>> logs() => _api.logs();
   Future<void> clearLogs() => _api.clearLogs();

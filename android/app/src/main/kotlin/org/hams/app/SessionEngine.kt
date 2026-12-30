@@ -41,6 +41,7 @@ private data class SpeakerStart(
     val pin: String?,
     val autoAccept: Boolean,
     val trustedDeviceIds: List<String>,
+    val questionsEnabled: Boolean,
 )
 
 private data class PendingRequest(val peer: SpeakerPeer, val receivedAt: Long)
@@ -54,6 +55,10 @@ private data class ListenerSession(
     @Volatile var headphones: Boolean? = null,
     @Volatile var lastSeen: Long = System.currentTimeMillis(),
 ) {
+    val chatCipher = ChatCipher(peer.sharedSecret, speaker = true)
+    /** Set once the listener has asked for the chat; older versions never do. */
+    @Volatile var chatLink: ChatLink? = null
+
     val state: String
         get() = when (headphones) {
             null -> "connected"
@@ -161,6 +166,20 @@ object SessionEngine {
     private var reconnectFuture: ScheduledFuture<*>? = null
     private val reconnectPolicy = ReconnectPolicy()
 
+    /** The speaker's questions; null unless speaking. */
+    @Volatile private var board: QuestionBoard? = null
+    /** The listener's side of the same. */
+    private val inbox = QuestionInbox()
+    private var listenerCipher: ChatCipher? = null
+    private val chatRevision = AtomicLong(0)
+    private val chatSyncQueued = AtomicBoolean(false)
+    @Volatile private var chatOpen = false
+    @Volatile private var appVisible = false
+    @Volatile private var openQuestionsRequested = false
+    private val notifier by lazy {
+        QuestionNotifier(appContext) { board?.unreadQuestions().orEmpty() }
+    }
+
     private var boundNetwork: Network? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var multicastLock: WifiManager.MulticastLock? = null
@@ -262,6 +281,7 @@ object SessionEngine {
             if (initialized) return
             initialized = true
         }
+        notifier.clearStale()
         audioRoute = AudioRoute(appContext).also { route ->
             route.start { allowed -> onHeadphoneChanged(allowed) }
         }
@@ -304,7 +324,10 @@ object SessionEngine {
     }
 
     fun detachActivity(activity: Activity) {
-        if (activityRef?.get() === activity) activityRef = null
+        if (activityRef?.get() !== activity) return
+        activityRef = null
+        chatOpen = false
+        updateWatching()
     }
 
     val events = object : EventChannel.StreamHandler {
@@ -338,9 +361,12 @@ object SessionEngine {
             pin: String?,
             autoAccept: Boolean,
             trustedDeviceIds: List<String>,
+            questionsEnabled: Boolean,
         ) = safeApi("startSpeaker", Unit) {
             startSpeakerRequested(
-                SpeakerStart(deviceId, name, title, pin, autoAccept, trustedDeviceIds),
+                SpeakerStart(
+                    deviceId, name, title, pin, autoAccept, trustedDeviceIds, questionsEnabled,
+                ),
             )
         }
 
@@ -383,6 +409,40 @@ object SessionEngine {
             safeApi("setMuted", Unit) { SessionEngine.setMuted(muted) }
         override fun setBoost(boost: Double) =
             safeApi("setBoost", Unit) { SessionEngine.setBoost(boost) }
+        override fun chat(): ChatState = safeApi("chat", ChatState()) { chatState() }
+        override fun setChatOpen(open: Boolean) = safeApi("setChatOpen", Unit) {
+            chatOpen = open
+            updateWatching()
+        }
+
+        override fun setQuestionAlerts(sound: Boolean, vibration: Boolean) =
+            safeApi("setQuestionAlerts", Unit) {
+                notifier.sound = sound
+                notifier.vibration = vibration
+            }
+
+        override fun setQuestionsEnabled(enabled: Boolean) =
+            changeBoard("setQuestionsEnabled") { it.setEnabled(enabled) }
+        override fun setQuestionsStopped(deviceId: String, stopped: Boolean) =
+            changeBoard("setQuestionsStopped") { it.setStopped(deviceId, stopped) }
+        override fun markAnswered(id: String) = changeBoard("markAnswered") { it.markAnswered(id) }
+        override fun shareItem(id: String, answerId: String?, shared: Boolean) =
+            changeBoard("shareItem") { it.share(id, answerId, shared) }
+        override fun closePoll(id: String) = changeBoard("closePoll") { it.closePoll(id) }
+
+        override fun replyToQuestion(id: String, text: String) =
+            tryBoard("replyToQuestion") { it.reply(id, text) }
+        override fun messageEveryone(text: String) =
+            tryBoard("messageEveryone") { it.messageEveryone(text) }
+        override fun askEveryone(text: String, choices: List<String>) =
+            tryBoard("askEveryone") { it.askEveryone(text, choices) }
+
+        override fun askQuestion(text: String) = tryInbox("askQuestion") { it.ask(text) }
+        override fun withdrawQuestion(id: String) =
+            tryInbox("withdrawQuestion") { it.withdraw(id) }
+        override fun answerPoll(id: String, text: String?, choice: Long?) =
+            tryInbox("answerPoll") { it.answer(id, text, choice?.toInt()) }
+
         override fun logs(): List<String> = safeApi("logs", emptyList()) { HamsLog.snapshot() }
         override fun clearLogs() = safeApi("clearLogs", Unit) { HamsLog.clear() }
     }
@@ -393,6 +453,156 @@ object SessionEngine {
         HamsLog.error("api", "$op failed: ${error.javaClass.simpleName}")
         emitError("engine_error")
         fallback
+    }
+
+    // -------------------------------------------------------------- questions
+
+    private fun chatState(): ChatState {
+        val current = board ?: return inbox.state(chatRevision.get())
+        return ChatState(
+            revision = chatRevision.get(), online = true, enabled = current.enabled,
+            canAsk = false, items = current.items(),
+        )
+    }
+
+    private fun changeBoard(op: String, change: (QuestionBoard) -> Unit) = safeApi(op, Unit) {
+        board?.let { change(it); onBoardChanged() }
+        Unit
+    }
+
+    /** Runs [change], which returns a problem or null. */
+    private fun tryBoard(op: String, change: (QuestionBoard) -> String?): String? =
+        safeApi(op, "unavailable") {
+            val current = board
+            if (current == null) "unavailable"
+            else change(current).also { if (it == null) onBoardChanged() }
+        }
+
+    private fun tryInbox(op: String, request: (QuestionInbox) -> ChatRequest): String? =
+        safeApi(op, "unavailable") {
+            val result = request(inbox)
+            result.message?.let(::sendToSpeaker)
+            if (result.problem == null) onChatChanged()
+            result.problem
+        }
+
+    private fun onChatChanged() {
+        chatRevision.incrementAndGet()
+        emit()
+    }
+
+    private fun onBoardChanged(newQuestion: Boolean = false) {
+        // Many answers can arrive at once; one queued update covers them all.
+        if (chatSyncQueued.compareAndSet(false, true)) {
+            controlOut.execute {
+                chatSyncQueued.set(false)
+                val current = board ?: return@execute
+                synchronized(lock) { listeners.values.toList() }.forEach { session ->
+                    session.chatLink?.next(current)?.let { sendChat(session, it) }
+                }
+            }
+        }
+        notifier.refresh(newQuestion)
+        onChatChanged()
+    }
+
+    /** Call only on [controlOut]: the cipher counts messages in sending order. */
+    private fun sendChat(session: ListenerSession, message: Map<String, Any?>) {
+        sendToSession(
+            session,
+            mapOf("type" to JoinProtocol.CHAT, "data" to session.chatCipher.seal(message)),
+        )
+    }
+
+    private fun onListenerChat(session: ListenerSession, data: String) {
+        val message = session.chatCipher.open(data)
+        val current = board ?: return
+        if (message["op"] == ChatOp.HELLO) {
+            if (session.chatLink != null) return
+            session.chatLink = ChatLink(
+                current.join(session.peer.deviceId, session.name, message["token"] as? String),
+            )
+            onBoardChanged()
+            return
+        }
+        val token = session.chatLink?.token ?: return
+        val clientId = message["clientId"] as? String ?: ""
+        val text = message["text"] as? String
+        when (message["op"]) {
+            ChatOp.ASK -> {
+                val outcome = current.ask(token, clientId, text.orEmpty())
+                if (outcome.problem != null) {
+                    val refusal = mapOf(
+                        "op" to ChatOp.REJECT, "clientId" to clientId, "reason" to outcome.problem,
+                    )
+                    controlOut.execute { sendChat(session, refusal) }
+                } else if (outcome.added) {
+                    HamsLog.event("questions", "question received")
+                    onBoardChanged(newQuestion = true)
+                }
+            }
+            ChatOp.WITHDRAW -> if (current.withdraw(token, clientId)) onBoardChanged()
+            ChatOp.ANSWER -> {
+                val choice = (message["choice"] as? Number)?.toInt()
+                if (current.answer(token, message["id"] as? String ?: "", text, choice)) {
+                    onBoardChanged()
+                }
+            }
+        }
+    }
+
+    private fun sendToSpeaker(message: Map<String, Any?>) {
+        controlOut.execute {
+            val (channel, cipher) = synchronized(lock) { listenerChannel to listenerCipher }
+            if (channel == null || cipher == null) return@execute
+            try {
+                channel.send(mapOf("type" to JoinProtocol.CHAT, "data" to cipher.seal(message)))
+            } catch (error: Exception) {
+                HamsLog.warn("questions", "send failed: ${error.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun onSpeakerChat(message: Map<String, Any?>) {
+        val (notices, again) = inbox.apply(message)
+        again.forEach(::sendToSpeaker)
+        if (!appVisible) notifier.notifyListener(notices)
+        onChatChanged()
+    }
+
+    fun setAppVisible(visible: Boolean) {
+        appVisible = visible
+        updateWatching()
+        if (visible) notifier.clearListener()
+    }
+
+    private fun updateWatching() {
+        val watching = chatOpen && appVisible
+        inbox.watching = watching
+        board?.let {
+            it.watching = watching
+            notifier.refresh(alert = false)
+        }
+        onChatChanged()
+    }
+
+    fun requestOpenQuestions() { openQuestionsRequested = true }
+
+    /** The role whose questions a tapped notification asked for, once. */
+    fun takeOpenQuestions(): String? {
+        if (!openQuestionsRequested) return null
+        openQuestionsRequested = false
+        return when {
+            board != null -> "speaker"
+            role == "listener" && (state in liveListenerStates || state == "reconnecting") -> "listener"
+            else -> null
+        }
+    }
+
+    fun replyFromNotification(context: Context, id: String, text: String) {
+        attach(context)
+        val problem = api().replyToQuestion(id, text)
+        if (problem != null) notifier.replyFailed(id, problem)
     }
 
     fun networkStatus(): NetworkStatus = NetworkStatus(
@@ -525,6 +735,7 @@ object SessionEngine {
                     udpPort = { udpPort },
                     sessionSalt = salt,
                 )
+                board = QuestionBoard(start.questionsEnabled)
                 synchronized(lock) {
                     role = "speaker"
                     deviceId = start.deviceId
@@ -751,6 +962,8 @@ object SessionEngine {
                         session.headphones = message["headphones"] as? Boolean
                         emit()
                     }
+                    JoinProtocol.CHAT ->
+                        (message["data"] as? String)?.let { onListenerChat(session, it) }
                     JoinProtocol.LEAVE -> left = true
                 }
             }
@@ -822,6 +1035,10 @@ object SessionEngine {
                     { closeQuietly("speaker") { session.channel.close() } }, 300, TimeUnit.MILLISECONDS,
                 )
                 HamsLog.event("speaker", "listener removed: $reason")
+            }
+            if (block) {
+                board?.dropWaiting(deviceId)
+                onBoardChanged()
             }
             rekey()
             emit()
@@ -1066,6 +1283,10 @@ object SessionEngine {
             reason = null
             mute.reset()
         }
+        if (board != null) {
+            board = null
+            notifier.refresh(alert = false)
+        }
         NativeAudio.stopAudio()
         releaseNetwork()
         releaseMulticastLock()
@@ -1174,6 +1395,7 @@ object SessionEngine {
             listenerSessionKey = result.sessionKey
             listenerSalt = result.salt
             listenerWrapKey = HamsCrypto.hkdfSha256(result.sharedSecret, length = 16)
+            listenerCipher = ChatCipher(result.sharedSecret, speaker = false)
             lastSpeakerName = result.speakerName
             lastSpeakerTitle = result.title
             speakerPaused = false
@@ -1188,6 +1410,7 @@ object SessionEngine {
         startListenerAudio(result, request.address, newPlayout, link)
         startListenerControl(result, channel, link)
         startListenerHeartbeat(channel, link)
+        sendToSpeaker(inbox.hello())
         sendListenerStatus()
         syncPlayback()
         emit()
@@ -1278,6 +1501,7 @@ object SessionEngine {
     ) {
         executeIo("listener", "control_failed") {
             val codec = LengthPrefixedJsonCodec()
+            val cipher = synchronized(lock) { listenerCipher }
             var finished: Pair<String, String>? = null
             try {
                 while (finished == null) {
@@ -1301,6 +1525,13 @@ object SessionEngine {
                             finished = "denied" to (message["reason"]?.toString() ?: "removed")
                         }
                         JoinProtocol.REKEY -> applyRekey(message)
+                        JoinProtocol.CHAT -> {
+                            val data = message["data"] as? String
+                            if (data != null && cipher != null) {
+                                val chat = cipher.open(data)
+                                if (link == listenerLink.get()) onSpeakerChat(chat)
+                            }
+                        }
                         JoinProtocol.SESSION_INFO -> {
                             synchronized(lock) {
                                 lastSpeakerName =
@@ -1401,7 +1632,9 @@ object SessionEngine {
             listenerSessionKey = null
             listenerSalt = null
             listenerWrapKey = null
+            listenerCipher = null
         }
+        inbox.offline()
         closeQuietly("listener") { audio?.close() }
         syncPlayback()
     }
@@ -1423,6 +1656,9 @@ object SessionEngine {
             state = "idle"
             reason = null
         }
+        inbox.clear()
+        notifier.clearListener()
+        chatRevision.incrementAndGet()
         releaseNetwork()
         releaseMulticastLock()
         closeQuietly("listener") {
@@ -1791,8 +2027,11 @@ object SessionEngine {
                     name = it.peer.name,
                     state = it.state,
                     headphones = it.headphones,
+                    questionsStopped = board?.isStopped(it.peer.deviceId) == true,
                 )
             },
+            chatRevision = chatRevision.get(),
+            chatUnread = (board?.unreadCount() ?: inbox.unreadCount()).toLong(),
         )
     }
 
