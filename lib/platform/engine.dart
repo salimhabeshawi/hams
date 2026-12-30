@@ -5,6 +5,9 @@ import 'engine.g.dart';
 
 export 'engine.g.dart'
     show
+        ChatAnswer,
+        ChatItem,
+        ChatState,
         EngineSnapshot,
         ListenerInfo,
         NetworkStatus,
@@ -33,21 +36,21 @@ class Engine {
 
   Future<EngineSnapshot> snapshot() => _api.snapshot();
 
-  Future<void> openHotspotSettings() => const MethodChannel(
-    'hams/settings',
-  ).invokeMethod<void>('openHotspotSettings');
+  Future<void> openHotspotSettings() =>
+      const MethodChannel('hams/settings')
+          .invokeMethod<void>('openHotspotSettings');
 
   Future<void> openWifiSettings() =>
-      const MethodChannel('hams/settings').invokeMethod<void>('openWifiSettings');
+      const MethodChannel('hams/settings')
+          .invokeMethod<void>('openWifiSettings');
 
   Future<void> openAppSettings() =>
-      const MethodChannel('hams/settings').invokeMethod<void>('openAppSettings');
+      const MethodChannel('hams/settings')
+          .invokeMethod<void>('openAppSettings');
 
   Future<void> openExternalUrl(String url) =>
-      const MethodChannel('hams/settings').invokeMethod<void>(
-        'openExternalUrl',
-        <String, Object>{'url': url},
-      );
+      const MethodChannel('hams/settings')
+          .invokeMethod<void>('openExternalUrl', <String, Object>{'url': url});
 
   Future<void> startSpeaker({
     required String deviceId,
@@ -55,7 +58,17 @@ class Engine {
     String? title,
     String? pin,
     required bool autoAccept,
-  }) => _api.startSpeaker(deviceId, name, title, pin, autoAccept);
+    List<String> trustedDeviceIds = const <String>[],
+    bool questionsEnabled = true,
+  }) => _api.startSpeaker(
+    deviceId,
+    name,
+    title,
+    pin,
+    autoAccept,
+    trustedDeviceIds,
+    questionsEnabled,
+  );
 
   Future<void> stopSession() => _api.stopSession();
   Future<void> discover() => _api.discover();
@@ -77,8 +90,47 @@ class Engine {
   ) => _api.respondToRequest(deviceId, accept, alwaysAllow);
   Future<void> removeListener(String deviceId, bool block) =>
       _api.removeListener(deviceId, block);
+  Future<void> setTrusted(String deviceId, bool trusted) =>
+      _api.setTrusted(deviceId, trusted);
+
+  /// Takes the audio output back after another app claimed it.
+  Future<void> resumeAudio() => _api.resumeAudio();
   Future<void> setMuted(bool muted) => _api.setMuted(muted);
   Future<void> setBoost(double boost) => _api.setBoost(boost);
+
+  Future<ChatState> chat() => _api.chat();
+
+  /// While the list is on screen, new questions do not notify.
+  Future<void> setChatOpen(bool open) => _api.setChatOpen(open);
+  Future<void> setQuestionAlerts({
+    required bool sound,
+    required bool vibration,
+  }) => _api.setQuestionAlerts(sound, vibration);
+  Future<void> setQuestionsEnabled(bool enabled) =>
+      _api.setQuestionsEnabled(enabled);
+  Future<void> setQuestionsStopped(String deviceId, bool stopped) =>
+      _api.setQuestionsStopped(deviceId, stopped);
+
+  /// The calls below return a problem code, or null when they worked.
+  Future<String?> askQuestion(String text) => _api.askQuestion(text);
+  Future<String?> withdrawQuestion(String id) => _api.withdrawQuestion(id);
+  Future<String?> answerPoll(String id, {String? text, int? choice}) =>
+      _api.answerPoll(id, text, choice);
+  Future<String?> replyToQuestion(String id, String text) =>
+      _api.replyToQuestion(id, text);
+  Future<String?> messageEveryone(String text) => _api.messageEveryone(text);
+  Future<String?> askEveryone(String text, List<String> choices) =>
+      _api.askEveryone(text, choices);
+
+  Future<void> markAnswered(String id) => _api.markAnswered(id);
+  Future<void> shareItem(String id, {String? answerId, required bool shared}) =>
+      _api.shareItem(id, answerId, shared);
+  Future<void> closePoll(String id) => _api.closePoll(id);
+
+  /// True once after a question notification was tapped during a session.
+  Future<String?> takeOpenQuestions() =>
+      const MethodChannel('hams/settings')
+          .invokeMethod<String>('takeOpenQuestions');
 
   Future<List<String>> logs() => _api.logs();
   Future<void> clearLogs() => _api.clearLogs();
@@ -95,9 +147,7 @@ class Engine {
     return result is Map ? result.cast<Object?, Object?>() : null;
   }
 
-  Future<void> setDeveloperTest({required bool loopback, required bool tone}) =>
-      const MethodChannel('hams/diagnostics').invokeMethod<void>(
-        'setDeveloperTest',
-        <String, Object>{'loopback': loopback, 'tone': tone},
-      );
+  Future<void> setKeepScreenOn(bool enabled) => const MethodChannel(
+    'hams/settings',
+  ).invokeMethod<void>('setKeepScreenOn', <String, Object>{'enabled': enabled});
 }

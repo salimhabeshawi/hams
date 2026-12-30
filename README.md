@@ -82,6 +82,8 @@ APK matching the device architecture when distributing smaller files.
   VPN software, and try the 2.4 GHz hotspot band.
 - **Background playback stops:** disable battery optimization for Hams and
   allow background/auto-start in the device manufacturer's battery settings.
+- **Gradle fails in `JdkImageTransform` or `jlink`:** the default JDK is too new.
+  Point `JAVA_HOME` at JDK 17 to 25 before calling `./gradlew` directly.
 - **Native build errors:** run `flutter clean`, `flutter pub get`, and retry.
   Confirm that the installed NDK matches the version above.
 

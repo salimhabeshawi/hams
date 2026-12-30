@@ -17,6 +17,11 @@ class _FakeEngine extends Engine {
   final Future<void> Function()? onStartSpeaker;
   int startSpeakerCalls = 0;
   int openAppSettingsCalls = 0;
+  String? lastPin;
+  List<String> lastTrusted = const <String>[];
+  final calls = <String>[];
+  bool muted = false;
+  List<ListenerInfo> listeners = <ListenerInfo>[];
   String state = 'idle';
   String? reason;
   List<RequestInfo> pendingRequests = <RequestInfo>[];
@@ -37,7 +42,50 @@ class _FakeEngine extends Engine {
     listenerCount: 0,
     maxListeners: 50,
     pendingRequests: pendingRequests,
+    listeners: listeners,
+    muted: muted,
+    elapsedSeconds: 65,
   );
+
+  @override
+  Future<void> setMuted(bool value) async {
+    calls.add('muted:$value');
+    muted = value;
+    state = value ? 'paused' : 'live';
+  }
+
+  @override
+  Future<void> setTrusted(String deviceId, bool trusted) async =>
+      calls.add('trusted:$deviceId:$trusted');
+
+  @override
+  Future<void> removeListener(String deviceId, bool block) async =>
+      calls.add('remove:$deviceId:$block');
+
+  @override
+  Future<void> respondToRequest(
+    String deviceId,
+    bool accept,
+    bool alwaysAllow,
+  ) async => calls.add('respond:$deviceId:$accept:$alwaysAllow');
+
+  @override
+  Future<void> setKeepScreenOn(bool enabled) async =>
+      calls.add('screen:$enabled');
+
+  @override
+  Future<ChatState> chat() async =>
+      ChatState(revision: 0, online: true, enabled: true, items: <ChatItem>[]);
+
+  @override
+  Future<void> setQuestionAlerts({
+    required bool sound,
+    required bool vibration,
+  }) async => calls.add('alerts:$sound:$vibration');
+
+  @override
+  Future<void> setQuestionsStopped(String deviceId, bool stopped) async =>
+      calls.add('stopped:$deviceId:$stopped');
 
   @override
   Future<void> setNoiseReduction(bool enabled) async {}
@@ -57,7 +105,12 @@ class _FakeEngine extends Engine {
     String? title,
     String? pin,
     required bool autoAccept,
+    List<String> trustedDeviceIds = const <String>[],
+    bool questionsEnabled = true,
   }) async {
+    calls.add('questions:$questionsEnabled');
+    lastPin = pin;
+    lastTrusted = trustedDeviceIds;
     startSpeakerCalls++;
     if (onStartSpeaker != null) {
       await onStartSpeaker!();
@@ -68,6 +121,7 @@ class _FakeEngine extends Engine {
 
   @override
   Future<void> stopSession() async {
+    calls.add('stop');
     state = 'idle';
     reason = null;
   }
@@ -90,7 +144,180 @@ Widget _wrap(Widget child) => MaterialApp(
   home: child,
 );
 
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<(_FakeEngine, AppPreferences)> _openLive(
+  WidgetTester tester, {
+  void Function(_FakeEngine engine)? configure,
+}) async {
+  tester.view.physicalSize = const Size(500, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final prefs = await _prefs();
+  final engine = _FakeEngine()..state = 'live';
+  configure?.call(engine);
+  addTearDown(engine.close);
+  await tester.pumpWidget(
+    _wrap(SpeakerScreen(preferences: prefs, engine: engine)),
+  );
+  await tester.pumpAndSettle();
+  return (engine, prefs);
+}
+
 void main() {
+  testWidgets('push to talk closes the microphone until the button is held', (
+    tester,
+  ) async {
+    final (engine, _) = await _openLive(tester);
+    await _tapVisible(tester, find.text('Push to talk'));
+    expect(engine.muted, isTrue);
+
+    final hold = await tester.startGesture(
+      tester.getCenter(find.text('Hold to talk')),
+    );
+    await tester.pump();
+    expect(engine.muted, isFalse);
+    // Drifting while holding must not cut the voice off.
+    await hold.moveBy(const Offset(0, 60));
+    await tester.pump();
+    expect(engine.muted, isFalse);
+    await hold.up();
+    await tester.pumpAndSettle();
+    expect(engine.muted, isTrue);
+
+    await _tapVisible(tester, find.text('Push to talk'));
+    expect(engine.muted, isFalse);
+  });
+
+  testWidgets('leaving while holding to talk closes the microphone', (
+    tester,
+  ) async {
+    final (engine, _) = await _openLive(tester);
+    await _tapVisible(tester, find.text('Push to talk'));
+    await tester.startGesture(tester.getCenter(find.text('Hold to talk')));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    expect(engine.muted, isTrue);
+  });
+
+  testWidgets('mute button follows the engine, not a local copy', (
+    tester,
+  ) async {
+    final (engine, _) = await _openLive(tester);
+    expect(find.text('Mute'), findsOneWidget);
+    await engine.setMuted(true); // As the notification button does.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Unmute'), findsOneWidget);
+    await _tapVisible(tester, find.text('Unmute'));
+    expect(engine.muted, isFalse);
+    expect(find.text('01:05'), findsOneWidget);
+  });
+
+  testWidgets('ending a session needs confirmation', (tester) async {
+    final (engine, _) = await _openLive(tester);
+    await _tapVisible(tester, find.text('End session'));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(engine.calls, isNot(contains('stop')));
+    await _tapVisible(tester, find.text('End session'));
+    await tester.tap(find.widgetWithText(FilledButton, 'End session'));
+    await tester.pumpAndSettle();
+    expect(engine.calls, contains('stop'));
+  });
+
+  testWidgets('listener menu blocks and always allows', (tester) async {
+    final (engine, prefs) = await _openLive(
+      tester,
+      configure: (engine) => engine.listeners = [
+        ListenerInfo(
+          deviceId: 'l1',
+          name: 'Kind River',
+          state: 'waiting_headphones',
+          headphones: false,
+        ),
+      ],
+    );
+    expect(find.text('Waiting for headphones'), findsOneWidget);
+    await _tapVisible(tester, find.byTooltip('Listener options'));
+    await tester.tap(find.text('Always allow'));
+    await tester.pumpAndSettle();
+    expect(prefs.trustedListeners.single.name, 'Kind River');
+    expect(engine.calls, contains('trusted:l1:true'));
+
+    await _tapVisible(tester, find.byTooltip('Listener options'));
+    await tester.tap(find.text('Stop their questions'));
+    await tester.pumpAndSettle();
+    expect(engine.calls, contains('stopped:l1:true'));
+
+    await _tapVisible(tester, find.byTooltip('Listener options'));
+    await tester.tap(find.text('Block for this session'));
+    await tester.pumpAndSettle();
+    expect(prefs.trustedListeners, isEmpty);
+    expect(engine.calls, contains('remove:l1:true'));
+  });
+
+  testWidgets('Go live needs a PIN of 4 to 6 digits once PIN is on', (
+    tester,
+  ) async {
+    final prefs = await _prefs();
+    await prefs.trustListener('friend', 'Calm Fern');
+    final engine = _FakeEngine();
+    addTearDown(engine.close);
+    Future<PermissionStatus> granted() async => PermissionStatus.granted;
+    await tester.pumpWidget(
+      _wrap(
+        SpeakerScreen(
+          preferences: prefs,
+          engine: engine,
+          checkMicrophone: granted,
+          requestMicrophone: granted,
+          checkNotification: granted,
+          requestNotification: granted,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Use a PIN'));
+    await _tapVisible(tester, find.text('Go live'));
+    expect(engine.startSpeakerCalls, 0);
+
+    final pin = find.widgetWithText(TextField, '4–6 digit PIN');
+    await tester.enterText(pin, '12a');
+    await tester.pumpAndSettle();
+    expect(find.text('Use 4 to 6 digits.'), findsOneWidget);
+    await tester.enterText(pin, '1234');
+    await tester.pumpAndSettle();
+    await prefs.setQuestionSound(false);
+    await _tapVisible(tester, find.text('Allow questions'));
+    await _tapVisible(tester, find.text('Go live'));
+    expect(engine.startSpeakerCalls, 1);
+    expect(engine.lastPin, '1234');
+    expect(engine.lastTrusted, ['friend']);
+    expect(engine.calls, containsAll(['questions:false', 'alerts:false:true']));
+  });
+
+  testWidgets('screen stays on during a session only when chosen', (
+    tester,
+  ) async {
+    final prefs = await _prefs();
+    await prefs.setKeepScreenOn(true);
+    final engine = _FakeEngine()..state = 'live';
+    addTearDown(engine.close);
+    await tester.pumpWidget(
+      _wrap(SpeakerScreen(preferences: prefs, engine: engine)),
+    );
+    await tester.pumpAndSettle();
+    expect(engine.calls, contains('screen:true'));
+    await tester.pumpWidget(const SizedBox());
+    expect(engine.calls.last, 'screen:false');
+  });
+
   testWidgets('shows approval requests in the compact speaker layout', (
     WidgetTester tester,
   ) async {

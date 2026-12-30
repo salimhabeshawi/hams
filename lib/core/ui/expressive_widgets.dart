@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
+
 class MorphingButton extends StatefulWidget {
   const MorphingButton({
     required this.onPressed,
@@ -77,7 +79,7 @@ class AvatarBadge extends StatelessWidget {
     final shapeIndex = seed.abs() % 3;
     final background = colors[seed.abs() % colors.length];
     return Semantics(
-      label: 'Avatar for $name',
+      label: context.l10n.avatarFor(name),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         width: size,
@@ -133,8 +135,8 @@ class LevelBlob extends StatelessWidget {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final value = level.clamp(0.0, 1.0);
     return Semantics(
-      label: label ?? 'Audio level',
-      value: '${(value * 100).round()} percent',
+      label: label ?? context.l10n.audioLevel,
+      value: context.l10n.percentValue('${(value * 100).round()}'),
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: value),
         duration: reducedMotion

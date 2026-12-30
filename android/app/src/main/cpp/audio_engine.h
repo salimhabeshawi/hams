@@ -14,9 +14,12 @@ namespace hams {
 
 class FloatRing final {
  public:
-  static constexpr uint32_t kFrames = 480 * 32;
+  static constexpr uint32_t kFrames = 16384;  // Power of two: indices wrap safely.
   bool push(const float* input, uint32_t count) noexcept;
   uint32_t pop(float* output, uint32_t count) noexcept;
+  uint32_t size() const noexcept {
+    return write_.load(std::memory_order_acquire) - read_.load(std::memory_order_acquire);
+  }
   void reset() noexcept {
     read_.store(0, std::memory_order_release);
     write_.store(0, std::memory_order_release);
@@ -27,13 +30,26 @@ class FloatRing final {
   std::atomic<uint32_t> write_{0};
 };
 
+/** How the decoder must treat a queued entry. Values are shared with Kotlin. */
+enum class FrameKind : uint8_t {
+  kNormal = 0,
+  kRecover = 1,  // Rebuild the previous, lost frame from this frame's FEC data.
+  kConceal = 2,  // No data: synthesize a replacement for a lost frame.
+};
+
 /** Fixed-slot ring for encoded Opus frames (one producer, one consumer). */
 class FrameRing final {
  public:
   static constexpr uint32_t kSlots = 64;
   static constexpr uint32_t kMaxFrame = 512;
-  bool push(const uint8_t* input, uint32_t count) noexcept;
+  bool push(const uint8_t* input, uint32_t count,
+            FrameKind kind = FrameKind::kNormal) noexcept;
   uint32_t pop(uint8_t* output, uint32_t maxCount) noexcept;
+  /** Returns false when empty; a kConceal entry has a size of zero. */
+  bool popEntry(uint8_t* output, uint32_t maxCount, uint32_t& size, FrameKind& kind) noexcept;
+  uint32_t size() const noexcept {
+    return write_.load(std::memory_order_acquire) - read_.load(std::memory_order_acquire);
+  }
   void reset() noexcept {
     read_.store(0, std::memory_order_release);
     write_.store(0, std::memory_order_release);
@@ -41,6 +57,7 @@ class FrameRing final {
  private:
   std::array<std::array<uint8_t, kMaxFrame>, kSlots> data_{};
   std::array<uint16_t, kSlots> sizes_{};
+  std::array<FrameKind, kSlots> kinds_{};
   std::atomic<uint32_t> read_{0};
   std::atomic<uint32_t> write_{0};
 };
@@ -74,16 +91,25 @@ class AudioEngine final : public oboe::AudioStreamDataCallback,
   uint32_t pollEncoded(uint8_t* output, uint32_t maxCount) noexcept {
     return encoded_.pop(output, maxCount);
   }
-  bool pushEncoded(const uint8_t* data, uint32_t count) noexcept {
-    return playbackEncoded_.push(data, count);
+  /** Not for real-time threads: excludes the queue resets in start and stop. */
+  bool pushEncoded(const uint8_t* data, uint32_t count, FrameKind kind) noexcept {
+    std::lock_guard<std::mutex> lock(lifecycleMutex_);
+    return playbackRunning_.load(std::memory_order_acquire) &&
+           playbackEncoded_.push(data, count, kind);
   }
+  /** Audio accepted for playback that the output has not consumed yet. */
+  int32_t playbackBufferedMs() const noexcept {
+    return static_cast<int32_t>(playbackEncoded_.size() * 20 + playbackPcm_.size() / 48);
+  }
+  /** True after the output device went away underneath the stream. */
+  bool playbackLost() const noexcept { return playbackLost_.load(std::memory_order_acquire); }
   bool startPlayback(int32_t deviceId);
   void stopPlayback() noexcept;
 
   oboe::DataCallbackResult onAudioReady(oboe::AudioStream* stream, void* audioData,
                                         int32_t numFrames) noexcept override;
   void onErrorBeforeClose(oboe::AudioStream*, oboe::Result) override {}
-  void onErrorAfterClose(oboe::AudioStream*, oboe::Result) override {}
+  void onErrorAfterClose(oboe::AudioStream* stream, oboe::Result) override;
 
  private:
   void stopLocked() noexcept;
@@ -109,6 +135,7 @@ class AudioEngine final : public oboe::AudioStreamDataCallback,
   FrameRing playbackEncoded_;
   FloatRing playbackPcm_;
   std::atomic<bool> playbackRunning_{false};
+  std::atomic<bool> playbackLost_{false};
   std::atomic<float> outputRms_{0.0f};
   std::unique_ptr<std::thread> decoderThread_;
   std::array<float, 2048> playbackScratch_{};

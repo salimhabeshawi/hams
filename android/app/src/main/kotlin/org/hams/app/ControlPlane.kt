@@ -136,26 +136,38 @@ object Json {
 
     private class Parser(private val text: String) {
         private var i = 0
+        private var depth = 0
         fun objectValue(): Map<String, Any?> {
-            skip('{'); val result = linkedMapOf<String, Any?>()
+            nest(); skip('{'); val result = linkedMapOf<String, Any?>()
             skipWhitespace()
             while (peek() != '}') {
                 val key = string(); skip(':'); result[key] = value(); skipWhitespace()
                 if (peek() == ',') { i++; skipWhitespace() } else break
             }
-            skip('}'); return result
+            skip('}'); depth--; return result
         }
         private fun value(): Any? {
             skipWhitespace()
             return when (peek()) {
                 '"' -> string()
                 '{' -> objectValue()
+                '[' -> list()
                 't' -> { i += 4; true }
                 'f' -> { i += 5; false }
                 'n' -> { i += 4; null }
                 else -> number()
             }
         }
+        private fun list(): List<Any?> {
+            nest(); skip('['); val result = mutableListOf<Any?>()
+            while (peek() != ']') {
+                result.add(value())
+                if (peek() == ',') i++ else break
+            }
+            skip(']'); depth--; return result
+        }
+        /** Deeper nesting is never sent, and could exhaust the stack. */
+        private fun nest() { require(++depth <= 16) { "nested too deeply" } }
         private fun number(): Number {
             val start = i
             while (i < text.length && "-+.0123456789eE".contains(text[i])) i++
@@ -180,9 +192,7 @@ object Json {
 
 class LengthPrefixedJsonCodec(private val maxBytes: Int = 1 shl 20) {
     fun write(output: DataOutputStream, message: Map<String, Any?>) {
-        val body = Json.encode(message)
-        require(body.isNotEmpty() && body.size <= maxBytes)
-        output.writeInt(body.size); output.write(body); output.flush()
+        output.write(frame(message)); output.flush()
     }
     fun read(input: DataInputStream): Map<String, Any?> {
         val length = try {
@@ -266,7 +276,9 @@ enum class AdmissionDecision { PENDING, ACCEPT, DECLINE, BLOCK, FULL, WRONG_PIN,
 data class AdmissionResult(val decision: AdmissionDecision, val retryAfterSec: Int = 0)
 
 class AdmissionController(private val clockMs: () -> Long = { System.currentTimeMillis() }) {
-    companion object { const val MAX_LISTENERS = 50 }
+    companion object { const val MAX_LISTENERS = 50; const val HOLD_MS = 600_000L }
+    /** Dropped listeners that may return without being approved again. */
+    private val heldUntil = ConcurrentHashMap<String, Long>()
     private val trusted = ConcurrentHashMap.newKeySet<String>()
     private val admitted = ConcurrentHashMap.newKeySet<String>()
     private val declinedUntil = ConcurrentHashMap<String, Long>()
@@ -292,14 +304,17 @@ class AdmissionController(private val clockMs: () -> Long = { System.currentTime
         pinFailures.remove(id)
         if (admitted.contains(id)) return AdmissionResult(AdmissionDecision.ACCEPT)
         if (admitted.size >= MAX_LISTENERS) return AdmissionResult(AdmissionDecision.FULL)
-        if (accept && (autoAccept || trusted.contains(id))) { admitted += id; return AdmissionResult(AdmissionDecision.ACCEPT) }
+        if (accept && (autoAccept || trusted.contains(id) || (heldUntil.remove(id) ?: 0) > now)) { admitted += id; return AdmissionResult(AdmissionDecision.ACCEPT) }
         if (!accept) { declinedUntil[id] = now + 60_000; return AdmissionResult(AdmissionDecision.DECLINE, 60) }
         return AdmissionResult(AdmissionDecision.PENDING)
     }
-    fun remove(id: String) { admitted -= id; removedUntil[id] = clockMs() + 300_000 }
-    fun release(id: String) { admitted -= id }
+    fun remove(id: String) { release(id); removedUntil[id] = clockMs() + 300_000 }
+    /** The listener left on purpose. */
+    fun release(id: String) { admitted -= id; heldUntil.remove(id) }
+    /** The connection dropped: keep the approval valid for a while. */
+    fun hold(id: String) { if (admitted.remove(id)) heldUntil[id] = clockMs() + HOLD_MS }
     fun decline(id: String) { declinedUntil[id] = clockMs() + 60_000 }
-    fun block(id: String) { admitted -= id; blocked += id }
+    fun block(id: String) { release(id); blocked += id }
     fun admit(id: String) { if (admitted.size < MAX_LISTENERS) admitted += id }
     fun count() = admitted.size
 }

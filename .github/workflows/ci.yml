@@ -12,12 +12,19 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version-file: pubspec.yaml
+          flutter-version: 3.47.7
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: Install the Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
       - run: flutter build apk --debug
       - run: cd android && ./gradlew testDebugUnitTest
+      - run: |
+          c++ -std=c++20 -Wall android/app/src/test/cpp/limiter_test.cpp -o "$RUNNER_TEMP/limiter_test"
+          "$RUNNER_TEMP/limiter_test"
       - uses: actions/upload-artifact@v4
         with:
           name: hams-debug-apk

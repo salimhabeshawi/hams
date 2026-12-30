@@ -257,8 +257,65 @@ All twelve audit findings were addressed in one pass:
 
 - Use the configured GitHub origin, without the `.git` suffix, as the source
   repository link; it is the repository's existing canonical remote.
-- Display the supplied Telegram handle exactly as `@salimhaeshawi` while
-  opening the supplied URL `https://t.me/salimhabeshawi`, preserving the
-  provided display text and target despite their spelling difference.
+- Display the Telegram handle as `@salimhabeshawi`, matching the URL it opens,
+  `https://t.me/salimhabeshawi`.
 - Open the repository and Telegram links in an external browser/app only after
   an explicit tap; Hams itself does not make an outbound network request.
+
+## Reliability and polish pass
+
+- The reconnect window opens at the drop, not at the first connect. The listener
+  service keeps running meanwhile, because Android 12+ forbids starting it from
+  the background. From the second attempt on, the speaker is looked up again by
+  `deviceId`, since its address may have changed.
+- A dropped listener's approval is held for ten minutes (SPEC 5.9) by `deviceId`;
+  a correct PIN is still required. Leaving, removal and blocking cancel it. As
+  with trusted listeners, the `deviceId` is not a secret, so approval is a
+  convenience between nearby people and not strong authentication.
+- Frame ordering and loss decisions live in Kotlin (`ListenerPlayout.kt`) so JUnit
+  can cover them; native code only decodes, rebuilds from FEC or conceals. The
+  former unused Kotlin DSP and jitter classes were removed: their tests passed
+  without covering the code that ran.
+- The limiter bends from 0.6 to the -1 dBFS ceiling without look-ahead. The 5 ms
+  look-ahead and the 300 ms fade-in from SPEC 6.2 are still open.
+- A pause caused by a call is tracked apart from the user's own mute, so regaining
+  audio focus never unmutes a speaker who muted themselves. On permanent focus
+  loss a listener sees "Audio paused" with a manual resume (SPEC 6.2).
+- The loopback and test-tone switches were removed because nothing implemented
+  them. SPEC 9.9 still asks for both.
+- The adaptive icon background is `#030611`, sampled from the existing icon; the
+  configured blue gave the light-blue mark too little contrast.
+- Notification texts remain in Kotlin; every Flutter screen now uses the ARB file.
+  `main.dart` keeps English fallbacks, because it runs when no locale is available.
+
+## Questions and answers
+
+- Hams plays the alert sound itself. The live session holds exclusive audio focus,
+  and Android plays no notification sounds during that. Giving up exclusive focus
+  would also let every other app's sounds into the microphone. The sound still
+  respects Do Not Disturb, the ringer volume and a silenced channel.
+- Android hides private text on the lock screen only if the phone's own setting
+  says so. Notifications are therefore posted again without text whenever the
+  screen turns off or locks, and in full after unlocking.
+- Vibration has two notification channels, because Android does not allow an app
+  to change a channel after creating it. Only the one in use exists.
+- Alerts within 10 seconds of the last one appear without sound, vibration or
+  pop-up. At most 20 questions are listed; the summary shows the full number.
+- Private replies follow a random token instead of the `deviceId`, which is sent
+  unencrypted while joining. A listener who restarts Hams gets a new token and no
+  longer sees earlier private questions. Limits still follow the `deviceId`.
+- The encryption stops others on the network from reading along. Like the audio
+  key, it relies on an unauthenticated key agreement, so it does not stop an
+  attacker who actively impersonates the speaker during joining.
+- Names are hidden on screen and never sent to other listeners. With few listeners
+  or live totals, people may still guess who wrote something.
+- Blocking a listener also removes their unanswered questions from the list.
+- Totals keep updating after they are shared. Sharing another typed answer
+  replaces the one shared before.
+- An update carries at most the latest 150 items, which keeps it within one frame.
+- Listeners are asked for the notification permission once, after their first
+  question. Without it, the count in the app still works.
+- New notification texts are in Android's `strings.xml`, because they are shown
+  while Flutter may not be running.
+- A setup problem on the Speak screen now appears above the form, so that the
+  longer form does not push it out of view.

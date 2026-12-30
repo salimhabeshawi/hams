@@ -42,6 +42,46 @@ Record pass/fail and the generated Hams names only. If discovery, approval,
 or audio fails, attach the Diagnostics report from each phone; do not include
 network addresses, hotspot names, or device names.
 
+## Reconnect and audio regression check
+
+Two phones, connected as above.
+
+1. **Drop:** turn the speaker's hotspot off for 30 seconds, then on, with the
+   listener's screen off. Audio returns without a new approval. Repeat after more
+   than ten minutes of listening.
+2. **End:** end the session on the speaker. The listener shows that it ended and
+   does not try to reconnect.
+3. **Headphones:** with Bluetooth and wired headphones both connected, unplug the
+   wired pair. Audio moves to Bluetooth and is never heard from the loudspeaker.
+4. **Call:** call the listener. Audio pauses and returns after the call. Then mute
+   the speaker, call that phone and hang up: it must still be muted.
+5. **Sound:** speak loudly at Boost 400%, starting at a low phone volume. The voice
+   stays clean. Walk out of range and back: brief gaps, no loud bursts.
+6. **Mute:** mute from the notification, then check the button in the app, and the
+   other way round.
+
+## Questions check
+
+Two phones, connected as above; use a third for step 3 if you can.
+
+1. **Ask:** the listener sends a question with an emoji and two lines. The speaker
+   gets a pop-up with sound and vibration and sees the Hams name. Listen for how
+   much of the sound reaches the listener, then turn sound off in Settings.
+2. **Reply:** reply once from the notification and once in the app. With Hams in
+   the background, the listener gets a silent notification.
+3. **Share:** share a reply. Another listener sees it without a name.
+4. **Lock screen:** lock the speaker's phone and ask again. Only "New question"
+   shows, also for a question that arrived before locking. Unlock: the text returns.
+5. **Everyone:** send a message, then ask with typed answers and with choices.
+   Share an answer and the totals.
+6. **Limits:** ask twice within 15 seconds, then six times without a reply. Use
+   "Stop their questions" and check that the audio continues.
+7. **Reconnect:** turn the hotspot off for 30 seconds. All items are still there.
+8. **End:** end the session and start again. The list is empty on both phones and
+   no question notification remains.
+9. **Older version:** connect a phone without this feature. Audio works, and the
+   newer listener is told that questions are not available.
+
 ## Manual release checklist
 
 **Setup:** one speaker phone and three or four listener phones on a real local

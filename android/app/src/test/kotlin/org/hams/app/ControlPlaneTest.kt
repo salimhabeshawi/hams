@@ -61,6 +61,39 @@ class ControlPlaneTest {
         admission.block("b"); assertEquals(AdmissionDecision.BLOCK, admission.decide("b", true).decision)
     }
 
+    @Test fun droppedListenerReturnsWithoutApprovalForTenMinutes() {
+        val clock = AtomicLong(0)
+        val admission = AdmissionController { clock.get() }
+        assertEquals(AdmissionDecision.PENDING, admission.decide("a", true).decision)
+        admission.admit("a")
+        admission.hold("a")
+        clock.addAndGet(599_000)
+        assertEquals(AdmissionDecision.WRONG_PIN, admission.decide("a", false).decision)
+        assertEquals(AdmissionDecision.ACCEPT, admission.decide("a", true).decision)
+        admission.hold("a")
+        clock.addAndGet(600_001)
+        assertEquals(AdmissionDecision.PENDING, admission.decide("a", true).decision)
+    }
+
+    @Test fun leavingRemovingAndBlockingCancelTheHeldApproval() {
+        val clock = AtomicLong(0)
+        val admission = AdmissionController { clock.get() }
+        admission.admit("left"); admission.hold("left"); admission.release("left")
+        assertEquals(AdmissionDecision.PENDING, admission.decide("left", true).decision)
+        admission.admit("removed"); admission.hold("removed"); admission.remove("removed")
+        assertEquals(AdmissionDecision.DECLINE, admission.decide("removed", true).decision)
+        clock.addAndGet(300_001)
+        assertEquals(AdmissionDecision.PENDING, admission.decide("removed", true).decision)
+        admission.admit("blocked"); admission.hold("blocked"); admission.block("blocked")
+        assertEquals(AdmissionDecision.BLOCK, admission.decide("blocked", true).decision)
+    }
+
+    @Test fun neverApprovedDeviceIsNotHeld() {
+        val admission = AdmissionController()
+        admission.hold("stranger")
+        assertEquals(AdmissionDecision.PENDING, admission.decide("stranger", true).decision)
+    }
+
     @Test fun loopbackControlPlaneEchoesFramedJson() {
         val response = LoopbackControlPlane().roundTrip(mapOf("type" to "PING", "value" to "loopback"))
         assertEquals("PING", response["type"]); assertEquals("loopback", response["value"])

@@ -4,7 +4,6 @@ package org.hams.app
 import android.Manifest
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -13,9 +12,8 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import io.flutter.plugin.common.EventChannel
-import java.io.DataInputStream
-import java.io.DataOutputStream
 import java.lang.ref.WeakReference
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -42,6 +40,8 @@ private data class SpeakerStart(
     val title: String?,
     val pin: String?,
     val autoAccept: Boolean,
+    val trustedDeviceIds: List<String>,
+    val questionsEnabled: Boolean,
 )
 
 private data class PendingRequest(val peer: SpeakerPeer, val receivedAt: Long)
@@ -50,11 +50,22 @@ private data class ListenerSession(
     val peer: SpeakerPeer,
     val listenerId: Int,
     val name: String,
-    @Volatile var headphones: Boolean = false,
-    @Volatile var state: String = "connected",
+    val channel: ControlChannel,
+    /** Null until the listener has reported its headphone status. */
+    @Volatile var headphones: Boolean? = null,
     @Volatile var lastSeen: Long = System.currentTimeMillis(),
-    val writeLock: Any = Any(),
-)
+) {
+    val chatCipher = ChatCipher(peer.sharedSecret, speaker = true)
+    /** Set once the listener has asked for the chat; older versions never do. */
+    @Volatile var chatLink: ChatLink? = null
+
+    val state: String
+        get() = when (headphones) {
+            null -> "connected"
+            true -> "listening"
+            false -> "waiting_headphones"
+        }
+}
 
 private data class ReconnectRequest(
     val address: String,
@@ -62,6 +73,7 @@ private data class ReconnectRequest(
     val pin: String?,
     val deviceId: String,
     val name: String,
+    val speakerDeviceId: String?,
 )
 
 /**
@@ -78,7 +90,10 @@ object SessionEngine {
 
     private val lock = Any()
     private val speakerLifecycleLock = Any()
+    private val playbackLock = Any()
     private val io = Executors.newCachedThreadPool()
+    /** One thread, so state updates reach peers in the order they happened. */
+    private val controlOut = Executors.newSingleThreadExecutor()
     private val scheduler = Executors.newScheduledThreadPool(2)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val encodedScratch = ByteArray(1024)
@@ -88,16 +103,20 @@ object SessionEngine {
     private val captureSignalLogged = AtomicBoolean(false)
     private val playbackSignalLogged = AtomicBoolean(false)
     private val listenerFrameQueuedLogged = AtomicBoolean(false)
-    private val listenerFrameRejectedLogged = AtomicBoolean(false)
     private val listenerGeneration = AtomicInteger(0)
     private val speakerGeneration = AtomicInteger(0)
+    /** Identifies one established listener link; events from older links are ignored. */
+    private val listenerLink = AtomicInteger(0)
+    private val liveListenerStates = setOf("connected", "paused", "waiting_headphones", "interrupted")
     @Volatile private var uncaughtHandlerInstalled = false
 
     @Volatile private var role = "idle"
     @Volatile private var state = "idle"
     @Volatile private var reason: String? = null
     @Volatile private var headphonesConnected = false
-    @Volatile private var muted = false
+    private val mute = MuteState()
+    @Volatile private var speakerPaused = false
+    private var startedAtMs = 0L
     private var sessionId: String? = null
     private var deviceId: String? = null
     private var name: String? = null
@@ -106,8 +125,6 @@ object SessionEngine {
     private var autoAccept = false
     private var boost = 2.0
     private var noiseReductionEnabled = false
-    private var developerLoopback = false
-    private var developerTone = false
     private var eventSink: EventChannel.EventSink? = null
     private var audioRoute: AudioRoute? = null
     private var pendingStart: SpeakerStart? = null
@@ -133,22 +150,35 @@ object SessionEngine {
 
     private var connectingSocket: Socket? = null
     private var controlSocket: Socket? = null
+    private var listenerChannel: ControlChannel? = null
+    private var playout: ListenerPlayout? = null
+    @Volatile private var roundTripMs: Long? = null
     private var listenerAudio: ListenerAudioTransport? = null
     private var listenerHeartbeat: ScheduledFuture<*>? = null
     private var listenerSessionKey: ByteArray? = null
     private var listenerSalt: ByteArray? = null
-    private var listenerEpoch = 0
-    private var listenerId = 0
     private var listenerWrapKey: ByteArray? = null
-    private var lastSpeakerAddress: String? = null
-    private var lastSpeakerPort = 0
     private var lastSpeakerName: String? = null
     private var lastSpeakerTitle: String? = null
-    private var playbackStarted = false
+    /** The headphone device the output stream is open on, if any. */
+    @Volatile private var playbackDeviceId: Int? = null
     private var reconnectRequest: ReconnectRequest? = null
     private var reconnectFuture: ScheduledFuture<*>? = null
-    private var reconnectStartedAt = 0L
-    private var reconnectAttempt = 0
+    private val reconnectPolicy = ReconnectPolicy()
+
+    /** The speaker's questions; null unless speaking. */
+    @Volatile private var board: QuestionBoard? = null
+    /** The listener's side of the same. */
+    private val inbox = QuestionInbox()
+    private var listenerCipher: ChatCipher? = null
+    private val chatRevision = AtomicLong(0)
+    private val chatSyncQueued = AtomicBoolean(false)
+    @Volatile private var chatOpen = false
+    @Volatile private var appVisible = false
+    @Volatile private var openQuestionsRequested = false
+    private val notifier by lazy {
+        QuestionNotifier(appContext) { board?.unreadQuestions().orEmpty() }
+    }
 
     private var boundNetwork: Network? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -181,6 +211,9 @@ object SessionEngine {
                     val rms = NativeAudio.outputRms()
                     if (rms >= 0.001f && playbackSignalLogged.compareAndSet(false, true)) {
                         HamsLog.event("audio", "headphone output signal detected")
+                    }
+                    if (NativeAudio.playbackLost()) {
+                        executeIo("audio", "audio_failed") { syncPlayback() }
                     }
                     rms
                 } else {
@@ -248,11 +281,14 @@ object SessionEngine {
             if (initialized) return
             initialized = true
         }
+        notifier.clearStale()
         audioRoute = AudioRoute(appContext).also { route ->
             route.start { allowed -> onHeadphoneChanged(allowed) }
         }
         SessionRuntimeHolder.stop = { stopSession() }
         SessionRuntimeHolder.mute = { setMuted(it) }
+        SessionRuntimeHolder.isMuted = { mute.muted }
+        SessionRuntimeHolder.onInterrupted = { onInterrupted(it) }
         SessionRuntimeHolder.onServiceFailed = { code ->
             if (role == "speaker") failSpeaker(code)
             else finishListener("error", code)
@@ -288,7 +324,10 @@ object SessionEngine {
     }
 
     fun detachActivity(activity: Activity) {
-        if (activityRef?.get() === activity) activityRef = null
+        if (activityRef?.get() !== activity) return
+        activityRef = null
+        chatOpen = false
+        updateWatching()
     }
 
     val events = object : EventChannel.StreamHandler {
@@ -321,8 +360,14 @@ object SessionEngine {
             title: String?,
             pin: String?,
             autoAccept: Boolean,
+            trustedDeviceIds: List<String>,
+            questionsEnabled: Boolean,
         ) = safeApi("startSpeaker", Unit) {
-            startSpeakerRequested(SpeakerStart(deviceId, name, title, pin, autoAccept))
+            startSpeakerRequested(
+                SpeakerStart(
+                    deviceId, name, title, pin, autoAccept, trustedDeviceIds, questionsEnabled,
+                ),
+            )
         }
 
         override fun stopSession() = safeApi("stopSession", Unit) { SessionEngine.stopSession() }
@@ -353,10 +398,51 @@ object SessionEngine {
         override fun removeListener(deviceId: String, block: Boolean) =
             safeApi("removeListener", Unit) { SessionEngine.removeListener(deviceId, block) }
 
+        override fun setTrusted(deviceId: String, trusted: Boolean) = safeApi("setTrusted", Unit) {
+            val current = synchronized(lock) { admission }
+            if (trusted) current?.trust(deviceId) else current?.untrust(deviceId)
+            Unit
+        }
+
+        override fun resumeAudio() = safeApi("resumeAudio", Unit) { SessionEngine.resumeAudio() }
         override fun setMuted(muted: Boolean) =
             safeApi("setMuted", Unit) { SessionEngine.setMuted(muted) }
         override fun setBoost(boost: Double) =
             safeApi("setBoost", Unit) { SessionEngine.setBoost(boost) }
+        override fun chat(): ChatState = safeApi("chat", ChatState()) { chatState() }
+        override fun setChatOpen(open: Boolean) = safeApi("setChatOpen", Unit) {
+            chatOpen = open
+            updateWatching()
+        }
+
+        override fun setQuestionAlerts(sound: Boolean, vibration: Boolean) =
+            safeApi("setQuestionAlerts", Unit) {
+                notifier.sound = sound
+                notifier.vibration = vibration
+            }
+
+        override fun setQuestionsEnabled(enabled: Boolean) =
+            changeBoard("setQuestionsEnabled") { it.setEnabled(enabled) }
+        override fun setQuestionsStopped(deviceId: String, stopped: Boolean) =
+            changeBoard("setQuestionsStopped") { it.setStopped(deviceId, stopped) }
+        override fun markAnswered(id: String) = changeBoard("markAnswered") { it.markAnswered(id) }
+        override fun shareItem(id: String, answerId: String?, shared: Boolean) =
+            changeBoard("shareItem") { it.share(id, answerId, shared) }
+        override fun closePoll(id: String) = changeBoard("closePoll") { it.closePoll(id) }
+
+        override fun replyToQuestion(id: String, text: String) =
+            tryBoard("replyToQuestion") { it.reply(id, text) }
+        override fun messageEveryone(text: String) =
+            tryBoard("messageEveryone") { it.messageEveryone(text) }
+        override fun askEveryone(text: String, choices: List<String>) =
+            tryBoard("askEveryone") { it.askEveryone(text, choices) }
+
+        override fun askQuestion(text: String) = tryInbox("askQuestion") { it.ask(text) }
+        override fun withdrawQuestion(id: String) =
+            tryInbox("withdrawQuestion") { it.withdraw(id) }
+        override fun answerPoll(id: String, text: String?, choice: Long?) =
+            tryInbox("answerPoll") { it.answer(id, text, choice?.toInt()) }
+
         override fun logs(): List<String> = safeApi("logs", emptyList()) { HamsLog.snapshot() }
         override fun clearLogs() = safeApi("clearLogs", Unit) { HamsLog.clear() }
     }
@@ -367,6 +453,156 @@ object SessionEngine {
         HamsLog.error("api", "$op failed: ${error.javaClass.simpleName}")
         emitError("engine_error")
         fallback
+    }
+
+    // -------------------------------------------------------------- questions
+
+    private fun chatState(): ChatState {
+        val current = board ?: return inbox.state(chatRevision.get())
+        return ChatState(
+            revision = chatRevision.get(), online = true, enabled = current.enabled,
+            canAsk = false, items = current.items(),
+        )
+    }
+
+    private fun changeBoard(op: String, change: (QuestionBoard) -> Unit) = safeApi(op, Unit) {
+        board?.let { change(it); onBoardChanged() }
+        Unit
+    }
+
+    /** Runs [change], which returns a problem or null. */
+    private fun tryBoard(op: String, change: (QuestionBoard) -> String?): String? =
+        safeApi(op, "unavailable") {
+            val current = board
+            if (current == null) "unavailable"
+            else change(current).also { if (it == null) onBoardChanged() }
+        }
+
+    private fun tryInbox(op: String, request: (QuestionInbox) -> ChatRequest): String? =
+        safeApi(op, "unavailable") {
+            val result = request(inbox)
+            result.message?.let(::sendToSpeaker)
+            if (result.problem == null) onChatChanged()
+            result.problem
+        }
+
+    private fun onChatChanged() {
+        chatRevision.incrementAndGet()
+        emit()
+    }
+
+    private fun onBoardChanged(newQuestion: Boolean = false) {
+        // Many answers can arrive at once; one queued update covers them all.
+        if (chatSyncQueued.compareAndSet(false, true)) {
+            controlOut.execute {
+                chatSyncQueued.set(false)
+                val current = board ?: return@execute
+                synchronized(lock) { listeners.values.toList() }.forEach { session ->
+                    session.chatLink?.next(current)?.let { sendChat(session, it) }
+                }
+            }
+        }
+        notifier.refresh(newQuestion)
+        onChatChanged()
+    }
+
+    /** Call only on [controlOut]: the cipher counts messages in sending order. */
+    private fun sendChat(session: ListenerSession, message: Map<String, Any?>) {
+        sendToSession(
+            session,
+            mapOf("type" to JoinProtocol.CHAT, "data" to session.chatCipher.seal(message)),
+        )
+    }
+
+    private fun onListenerChat(session: ListenerSession, data: String) {
+        val message = session.chatCipher.open(data)
+        val current = board ?: return
+        if (message["op"] == ChatOp.HELLO) {
+            if (session.chatLink != null) return
+            session.chatLink = ChatLink(
+                current.join(session.peer.deviceId, session.name, message["token"] as? String),
+            )
+            onBoardChanged()
+            return
+        }
+        val token = session.chatLink?.token ?: return
+        val clientId = message["clientId"] as? String ?: ""
+        val text = message["text"] as? String
+        when (message["op"]) {
+            ChatOp.ASK -> {
+                val outcome = current.ask(token, clientId, text.orEmpty())
+                if (outcome.problem != null) {
+                    val refusal = mapOf(
+                        "op" to ChatOp.REJECT, "clientId" to clientId, "reason" to outcome.problem,
+                    )
+                    controlOut.execute { sendChat(session, refusal) }
+                } else if (outcome.added) {
+                    HamsLog.event("questions", "question received")
+                    onBoardChanged(newQuestion = true)
+                }
+            }
+            ChatOp.WITHDRAW -> if (current.withdraw(token, clientId)) onBoardChanged()
+            ChatOp.ANSWER -> {
+                val choice = (message["choice"] as? Number)?.toInt()
+                if (current.answer(token, message["id"] as? String ?: "", text, choice)) {
+                    onBoardChanged()
+                }
+            }
+        }
+    }
+
+    private fun sendToSpeaker(message: Map<String, Any?>) {
+        controlOut.execute {
+            val (channel, cipher) = synchronized(lock) { listenerChannel to listenerCipher }
+            if (channel == null || cipher == null) return@execute
+            try {
+                channel.send(mapOf("type" to JoinProtocol.CHAT, "data" to cipher.seal(message)))
+            } catch (error: Exception) {
+                HamsLog.warn("questions", "send failed: ${error.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun onSpeakerChat(message: Map<String, Any?>) {
+        val (notices, again) = inbox.apply(message)
+        again.forEach(::sendToSpeaker)
+        if (!appVisible) notifier.notifyListener(notices)
+        onChatChanged()
+    }
+
+    fun setAppVisible(visible: Boolean) {
+        appVisible = visible
+        updateWatching()
+        if (visible) notifier.clearListener()
+    }
+
+    private fun updateWatching() {
+        val watching = chatOpen && appVisible
+        inbox.watching = watching
+        board?.let {
+            it.watching = watching
+            notifier.refresh(alert = false)
+        }
+        onChatChanged()
+    }
+
+    fun requestOpenQuestions() { openQuestionsRequested = true }
+
+    /** The role whose questions a tapped notification asked for, once. */
+    fun takeOpenQuestions(): String? {
+        if (!openQuestionsRequested) return null
+        openQuestionsRequested = false
+        return when {
+            board != null -> "speaker"
+            role == "listener" && (state in liveListenerStates || state == "reconnecting") -> "listener"
+            else -> null
+        }
+    }
+
+    fun replyFromNotification(context: Context, id: String, text: String) {
+        attach(context)
+        val problem = api().replyToQuestion(id, text)
+        if (problem != null) notifier.replyFailed(id, problem)
     }
 
     fun networkStatus(): NetworkStatus = NetworkStatus(
@@ -392,21 +628,21 @@ object SessionEngine {
             "localAddresses" to IdentitySafeNetwork.localAddresses(),
             "headphonesConnected" to headphonesConnected,
             "audioLevel" to audioLevel,
-            "bufferDepthMs" to 40,
-            "estimatedLatencyMs" to 40,
-            "packetLossPercent" to 0,
+            "bufferDepthMs" to playout?.depthMs(),
+            "estimatedLatencyMs" to estimatedLatencyMs(),
+            "packetLossPercent" to playout?.lossPercent(),
+            "jitterMs" to playout?.jitterMs(),
             "decryptFailures" to decryptFailureCount.get(),
-            "jitterMs" to 0,
             "codec" to "Opus 48 kHz mono, 32 kbps constrained VBR",
-            "loopback" to developerLoopback,
-            "testTone" to developerTone,
             "logLines" to HamsLog.snapshot().size,
         )
     }
 
-    fun setDeveloperTest(loopback: Boolean, tone: Boolean) {
-        developerLoopback = loopback
-        developerTone = tone
+    /** Network, buffer and codec delay. Headphones may add their own. */
+    private fun estimatedLatencyMs(): Long? {
+        val depth = playout?.depthMs() ?: return null
+        val roundTrip = roundTripMs ?: return null
+        return roundTrip / 2 + depth + 20
     }
 
     fun setNoiseReduction(enabled: Boolean) {
@@ -483,7 +719,10 @@ object SessionEngine {
                 val keys = HamsCrypto.newKeyPair()
                 val sessions = SessionKeys()
                 val salt = ByteArray(4).also(SecureRandom()::nextBytes)
-                val admission = AdmissionController().apply { autoAccept = start.autoAccept }
+                val admission = AdmissionController().apply {
+                    autoAccept = start.autoAccept
+                    start.trustedDeviceIds.forEach(::trust)
+                }
                 val newSessionId = UUID.randomUUID().toString()
                 val handshake = SpeakerHandshake(
                     sessionKeys = sessions,
@@ -496,6 +735,7 @@ object SessionEngine {
                     udpPort = { udpPort },
                     sessionSalt = salt,
                 )
+                board = QuestionBoard(start.questionsEnabled)
                 synchronized(lock) {
                     role = "speaker"
                     deviceId = start.deviceId
@@ -511,7 +751,7 @@ object SessionEngine {
                     speakerHandshake = handshake
                     state = "live"
                     reason = null
-                    muted = false
+                    startedAtMs = SystemClock.elapsedRealtime()
                 }
                 if (!NativeAudio.startCapture(0)) {
                     HamsLog.error("audio", "capture failed to start")
@@ -618,13 +858,16 @@ object SessionEngine {
         when (val outcome = handshake.handle(socket)) {
             is JoinOutcome.Pending -> {
                 val pendingRequest = PendingRequest(outcome.peer, System.currentTimeMillis())
-                synchronized(lock) { pending[outcome.peer.deviceId] = pendingRequest }
+                val replaced = synchronized(lock) {
+                    pending.put(outcome.peer.deviceId, pendingRequest)
+                }
+                closeQuietly("speaker") { replaced?.peer?.socket?.close() }
                 schedulePendingTimeout(outcome.peer.deviceId)
                 HamsLog.event("speaker", "JOIN_REQUEST pending")
                 emit()
             }
             is JoinOutcome.Accepted -> {
-                registerListener(outcome.peer, outcome.listenerId)
+                registerListener(outcome.peer, outcome.listenerId, handshake)
             }
             is JoinOutcome.Denied -> {
                 HamsLog.event("speaker", "request denied ${outcome.reason}")
@@ -660,7 +903,7 @@ object SessionEngine {
                 if (listenerId != null) {
                     currentAdmission?.admit(deviceId)
                     HamsLog.event("speaker", "request accepted")
-                    registerListener(request.peer, listenerId)
+                    registerListener(request.peer, listenerId, handshake)
                 } else {
                     closeQuietly("speaker") { request.peer.socket.close() }
                 }
@@ -674,25 +917,54 @@ object SessionEngine {
         }
     }
 
-    private fun registerListener(peer: SpeakerPeer, listenerId: Int) {
-        val session = ListenerSession(peer, listenerId, peer.name)
-        synchronized(lock) { listeners[peer.deviceId] = session }
+    private fun registerListener(peer: SpeakerPeer, listenerId: Int, handshake: SpeakerHandshake) {
+        val session = ListenerSession(peer, listenerId, peer.name, ControlChannel(peer.socket))
+        val replaced = synchronized(lock) {
+            if (speakerHandshake !== handshake) {
+                closeQuietly("speaker") { peer.socket.close() }
+                return
+            }
+            listeners.put(peer.deviceId, session)
+        }
+        // The same listener came back before its old connection was noticed as dead.
+        closeQuietly("speaker") { replaced?.channel?.close() }
         HamsLog.event("speaker", "listener admitted")
         executeIo("speaker", "control_failed") { controlReader(session) }
+        sendSpeakerState { listOf(session) }
         emit()
+    }
+
+    /** Reads the mute state when sending, so late joiners get the current one. */
+    private fun sendSpeakerState(targets: () -> List<ListenerSession>) {
+        controlOut.execute {
+            val message = mapOf(
+                "type" to JoinProtocol.STATE,
+                "state" to if (mute.muted) "paused" else "live",
+            )
+            targets().forEach { sendToSession(it, message) }
+        }
     }
 
     private fun controlReader(session: ListenerSession) {
         val codec = LengthPrefixedJsonCodec()
+        var left = false
         try {
-            val input = DataInputStream(session.peer.socket.getInputStream().buffered())
-            while (true) {
-                val message = codec.read(input)
+            while (!left) {
+                val message = codec.read(session.peer.input)
                 if (message.isEmpty()) break
                 session.lastSeen = System.currentTimeMillis()
                 when (message["type"]) {
-                    JoinProtocol.PING -> sendToSession(session, mapOf("type" to JoinProtocol.PONG))
-                    JoinProtocol.LEAVE -> break
+                    JoinProtocol.PING -> sendToSession(
+                        session,
+                        mapOf("type" to JoinProtocol.PONG, "t" to message["t"]),
+                    )
+                    JoinProtocol.LISTENER_STATUS -> {
+                        session.headphones = message["headphones"] as? Boolean
+                        emit()
+                    }
+                    JoinProtocol.CHAT ->
+                        (message["data"] as? String)?.let { onListenerChat(session, it) }
+                    JoinProtocol.LEAVE -> left = true
                 }
             }
         } catch (error: Exception) {
@@ -700,23 +972,38 @@ object SessionEngine {
                 HamsLog.warn("speaker", "control connection closed: ${error.javaClass.simpleName}")
             }
         } finally {
-            removeListenerInternal(session.peer.deviceId, "disconnected")
+            dropSession(session, left)
         }
     }
 
     private fun sendToSession(session: ListenerSession, message: Map<String, Any?>): Boolean =
-        synchronized(session.writeLock) {
-            try {
-                LengthPrefixedJsonCodec().write(
-                    DataOutputStream(session.peer.socket.getOutputStream()),
-                    message,
-                )
-                true
-            } catch (error: Exception) {
-                HamsLog.warn("speaker", "control write failed: ${error.javaClass.simpleName}")
-                false
+        try {
+            session.channel.send(message)
+            true
+        } catch (error: Exception) {
+            HamsLog.warn("speaker", "control write failed: ${error.javaClass.simpleName}")
+            false
+        }
+
+    /**
+     * The connection is gone. Acts only while [session] is still the current one
+     * for its device, so a stale socket can never disconnect its replacement.
+     */
+    private fun dropSession(session: ListenerSession, left: Boolean) {
+        val deviceId = session.peer.deviceId
+        val removed = synchronized(lock) {
+            (listeners[deviceId] === session).also { current ->
+                if (current) {
+                    listeners.remove(deviceId)
+                    if (left) admission?.release(deviceId) else admission?.hold(deviceId)
+                }
             }
         }
+        closeQuietly("speaker") { session.channel.close() }
+        if (!removed) return
+        HamsLog.event("speaker", if (left) "listener left" else "listener dropped")
+        emit()
+    }
 
     private fun startHeartbeat(generation: Int) {
         heartbeatFuture?.cancel(false)
@@ -726,7 +1013,7 @@ object SessionEngine {
             val now = System.currentTimeMillis()
             sessions.forEach { session ->
                 if (now - session.lastSeen > 7_000) {
-                    removeListenerInternal(session.peer.deviceId, "timeout")
+                    dropSession(session, left = false)
                 } else {
                     sendToSession(session, mapOf("type" to JoinProtocol.PING))
                 }
@@ -736,21 +1023,26 @@ object SessionEngine {
 
     private fun removeListener(deviceId: String, block: Boolean) {
         executeIo("speaker", "control_failed") {
-            removeListenerInternal(deviceId, if (block) "blocked" else "removed")
-            val currentAdmission = synchronized(lock) { admission }
-            if (block) currentAdmission?.block(deviceId) else currentAdmission?.remove(deviceId)
+            val session = synchronized(lock) {
+                if (block) admission?.block(deviceId) else admission?.remove(deviceId)
+                listeners.remove(deviceId)
+            }
+            if (session != null) {
+                val reason = if (block) "blocked" else "removed"
+                sendToSession(session, mapOf("type" to JoinProtocol.KICK, "reason" to reason))
+                closeQuietly("speaker") { session.channel.finishSending() }
+                scheduler.schedule(
+                    { closeQuietly("speaker") { session.channel.close() } }, 300, TimeUnit.MILLISECONDS,
+                )
+                HamsLog.event("speaker", "listener removed: $reason")
+            }
+            if (block) {
+                board?.dropWaiting(deviceId)
+                onBoardChanged()
+            }
             rekey()
             emit()
         }
-    }
-
-    private fun removeListenerInternal(deviceId: String, reason: String) {
-        val session = synchronized(lock) { listeners.remove(deviceId) } ?: return
-        synchronized(lock) { admission }?.release(deviceId)
-        sendToSession(session, mapOf("type" to JoinProtocol.KICK, "reason" to reason))
-        closeQuietly("speaker") { session.peer.socket.close() }
-        HamsLog.event("speaker", "listener removed: $reason")
-        emit()
     }
 
     private fun rekey() {
@@ -920,17 +1212,40 @@ object SessionEngine {
                 "max" to MAX_LISTENERS,
                 "tcp" to tcpPort,
                 "udp" to udpPort,
-                "state" to if (muted) "paused" else "live",
+                "state" to if (mute.muted) "paused" else "live",
             ),
         )
     }
 
     private fun stopSession() {
-        stopInternal(notify = true)
+        if (role == "listener") cancelConnection() else stopInternal(notify = true)
+    }
+
+    /** Tells everyone the session is over, then closes their connections. */
+    private fun sayGoodbye(
+        sessions: List<ListenerSession>,
+        waiting: List<PendingRequest>,
+        handshake: SpeakerHandshake?,
+    ) {
+        if (sessions.isEmpty() && waiting.isEmpty()) return
+        executeIo("speaker", "control_failed") {
+            val ended = mapOf("type" to JoinProtocol.STATE, "state" to "ended")
+            sessions.forEach { session ->
+                sendToSession(session, ended)
+                closeQuietly("speaker") { session.channel.finishSending() }
+            }
+            waiting.forEach { handshake?.deny(it.peer, "ended") }
+            Thread.sleep(300)
+            sessions.forEach { closeQuietly("speaker") { it.channel.close() } }
+            waiting.forEach { closeQuietly("speaker") { it.peer.socket.close() } }
+        }
     }
 
     private fun stopInternal(notify: Boolean) {
+        teardownListener()
         listenerGeneration.incrementAndGet()
+        reconnectFuture?.cancel(false)
+        reconnectFuture = null
         meterFuture?.cancel(false)
         meterFuture = null
         audioLevel = 0.0
@@ -939,28 +1254,20 @@ object SessionEngine {
         speakerPump?.cancel(false)
         heartbeatFuture?.cancel(false)
         announceFuture?.cancel(false)
-        listenerHeartbeat?.cancel(false)
         speakerPump = null
         heartbeatFuture = null
         announceFuture = null
-        listenerHeartbeat = null
         closeQuietly("session") { serverSocket?.close() }
         closeQuietly("session") { discoverySocket?.close() }
         closeQuietly("session") { speakerAudio?.close() }
-        closeQuietly("session") { listenerAudio?.close() }
-        closeQuietly("session") { controlSocket?.close() }
-        closeQuietly("session") { connectingSocket?.close() }
         synchronized(lock) {
-            pending.values.forEach { closeQuietly("session") { it.peer.socket.close() } }
-            listeners.values.forEach { closeQuietly("session") { it.peer.socket.close() } }
+            sayGoodbye(listeners.values.toList(), pending.values.toList(), speakerHandshake)
             pending.clear()
             listeners.clear()
             serverSocket = null
             discoverySocket = null
             speakerAudio = null
-            listenerAudio = null
-            controlSocket = null
-            connectingSocket = null
+            reconnectRequest = null
             speakerKeys = null
             sessionKeys = null
             speakerHandshake = null
@@ -968,24 +1275,24 @@ object SessionEngine {
             sessionId = null
             tcpPort = 0
             udpPort = 0
-            listenerSessionKey = null
-            listenerSalt = null
-            listenerWrapKey = null
+            startedAtMs = 0
             lastSpeakerName = null
             lastSpeakerTitle = null
-            playbackStarted = false
             role = "idle"
             state = "idle"
             reason = null
-            muted = false
+            mute.reset()
+        }
+        if (board != null) {
+            board = null
+            notifier.refresh(alert = false)
         }
         NativeAudio.stopAudio()
-        NativeAudio.stopPlayback()
         releaseNetwork()
         releaseMulticastLock()
         closeQuietly("session") {
-            appContext.stopService(Intent(appContext, SpeakerService::class.java))
-            appContext.stopService(Intent(appContext, ListenerService::class.java))
+            SessionForegroundService.stop(appContext, SpeakerService::class.java)
+            SessionForegroundService.stop(appContext, ListenerService::class.java)
         }
         HamsLog.event("session", "stopped")
         if (notify) emit()
@@ -1000,97 +1307,144 @@ object SessionEngine {
         deviceId: String,
         name: String,
     ) {
-        val wasReconnecting = synchronized(lock) { state == "reconnecting" && reconnectRequest != null }
-        val generation = listenerGeneration.incrementAndGet()
+        if (role == "speaker") stopInternal(notify = false)
         cancelListenerInternal(notify = false)
-        synchronized(lock) {
-            reconnectRequest = ReconnectRequest(address, port, pin, deviceId, name)
-            if (!wasReconnecting) {
-                reconnectStartedAt = System.currentTimeMillis()
-                reconnectAttempt = 0
-            }
-        }
-        synchronized(lock) {
+        val generation = listenerGeneration.get()
+        reconnectPolicy.reset()
+        val request = synchronized(lock) {
+            val speakerDeviceId = found.values
+                .firstOrNull { it.address == address && it.tcpPort?.toInt() == port }?.deviceId
             role = "listener"
             state = "connecting"
             reason = null
-            lastSpeakerAddress = address
-            lastSpeakerPort = port
-            lastSpeakerName = null
-            lastSpeakerTitle = null
+            ReconnectRequest(address, port, pin, deviceId, name, speakerDeviceId)
+                .also { reconnectRequest = it }
         }
         HamsLog.event("listener", "connect requested")
         emit()
+        // Started once per session: Android forbids starting it from the background,
+        // so it must keep running while the listener reconnects.
         if (!SessionForegroundService.start(appContext, ListenerService::class.java)) {
             finishListener("error", "service_failed")
             return
         }
         ensureWifiNetwork()
-        executeIo("listener", "connect_failed") {
-            val result = ListenerHandshake(
-                deviceId = deviceId,
-                name = name,
-                pin = pin,
-                onSocket = { socket -> synchronized(lock) { connectingSocket = socket } },
-                bindSocket = { socket -> bindSocketToWifi(socket) },
-                onPending = {
-                    if (generation == listenerGeneration.get()) {
-                        synchronized(lock) { state = "pending" }
-                        HamsLog.event("listener", "waiting for approval")
-                        emit()
-                    }
-                },
-            ).connect(address, port)
-            if (generation != listenerGeneration.get()) {
-                if (result is ListenerJoinResult.Accepted) closeQuietly("listener") { result.socket.close() }
-                return@executeIo
+        executeIo("listener", "connect_failed") { join(request, generation, reconnecting = false) }
+    }
+
+    /** Blocking; runs on an io thread. */
+    private fun join(request: ReconnectRequest, generation: Int, reconnecting: Boolean) {
+        var askedSpeaker = false
+        val result = ListenerHandshake(
+            deviceId = request.deviceId,
+            name = request.name,
+            pin = request.pin,
+            onSocket = { socket -> synchronized(lock) { connectingSocket = socket } },
+            bindSocket = { socket -> bindSocketToWifi(socket) },
+            onPending = {
+                askedSpeaker = true
+                if (generation == listenerGeneration.get()) {
+                    synchronized(lock) { state = "pending" }
+                    HamsLog.event("listener", "waiting for approval")
+                    emit()
+                }
+            },
+        ).connect(request.address, request.port)
+        if (generation != listenerGeneration.get()) {
+            if (result is ListenerJoinResult.Accepted) closeQuietly("listener") { result.socket.close() }
+            return
+        }
+        when (result) {
+            is ListenerJoinResult.Accepted -> onListenerAccepted(result, request, generation)
+            is ListenerJoinResult.Denied -> {
+                HamsLog.event("listener", "denied ${result.reason}")
+                if (result.reason == "ended") finishListener("ended", "ended")
+                else finishListener("denied", result.reason)
             }
-            when (result) {
-                is ListenerJoinResult.Accepted -> onListenerAccepted(result)
-                is ListenerJoinResult.Denied -> {
-                    finishListener("denied", result.reason)
-                    HamsLog.event("listener", "denied ${result.reason}")
-                }
-                ListenerJoinResult.Timeout -> {
-                    finishListener("denied", "timeout")
-                    HamsLog.warn("listener", "approval timed out")
-                }
-                is ListenerJoinResult.Failed -> {
-                    finishListener("error", "unreachable")
-                    HamsLog.warn("listener", "connect failed")
-                }
+            ListenerJoinResult.Timeout -> {
+                HamsLog.warn("listener", "join timed out")
+                if (reconnecting && !askedSpeaker) scheduleReconnect("network_lost", generation)
+                else finishListener("denied", "timeout")
+            }
+            is ListenerJoinResult.Failed -> {
+                HamsLog.warn("listener", "connect failed")
+                if (reconnecting) scheduleReconnect("network_lost", generation)
+                else finishListener("error", "unreachable")
             }
         }
     }
 
-    private fun onListenerAccepted(result: ListenerJoinResult.Accepted) {
+    private fun onListenerAccepted(
+        result: ListenerJoinResult.Accepted,
+        request: ReconnectRequest,
+        generation: Int,
+    ) {
         listenerFrameQueuedLogged.set(false)
-        listenerFrameRejectedLogged.set(false)
         playbackSignalLogged.set(false)
-        synchronized(lock) {
+        val channel = ControlChannel(result.socket)
+        val newPlayout = ListenerPlayout(NativePlaybackSink)
+        val link = synchronized(lock) {
+            if (generation != listenerGeneration.get()) {
+                closeQuietly("listener") { result.socket.close() }
+                return
+            }
             connectingSocket = null
             controlSocket = result.socket
+            listenerChannel = channel
+            playout = newPlayout
             listenerSessionKey = result.sessionKey
             listenerSalt = result.salt
-            listenerEpoch = result.epoch
-            listenerId = result.listenerId
             listenerWrapKey = HamsCrypto.hkdfSha256(result.sharedSecret, length = 16)
+            listenerCipher = ChatCipher(result.sharedSecret, speaker = false)
             lastSpeakerName = result.speakerName
             lastSpeakerTitle = result.title
-            state = if (headphonesConnected) "connected" else "waiting_headphones"
+            speakerPaused = false
+            state = listenerState(headphonesConnected, mute.interrupted, speakerPaused)
             reason = null
+            listenerLink.incrementAndGet()
         }
+        reconnectPolicy.reset()
         HamsLog.event("listener", "session key received")
         startMetering()
-        startListenerAudio(result)
-        startListenerControl(result.socket)
-        startListenerHeartbeat()
-        maybeStartPlayback()
+        newPlayout.start()
+        startListenerAudio(result, request.address, newPlayout, link)
+        startListenerControl(result, channel, link)
+        startListenerHeartbeat(channel, link)
+        sendToSpeaker(inbox.hello())
+        sendListenerStatus()
+        syncPlayback()
         emit()
     }
 
-    private fun startListenerAudio(result: ListenerJoinResult.Accepted) {
-        val address = synchronized(lock) { lastSpeakerAddress } ?: return
+    private object NativePlaybackSink : PlaybackSink {
+        override fun bufferedMs() = NativeAudio.playbackBufferedMs()
+        override fun frame(payload: ByteArray) { NativeAudio.pushFrame(payload) }
+        override fun recover(nextPayload: ByteArray) { NativeAudio.pushRecovery(nextPayload) }
+        override fun conceal() { NativeAudio.pushConcealment() }
+    }
+
+    private fun sendListenerStatus() {
+        controlOut.execute {
+            val channel = synchronized(lock) { listenerChannel } ?: return@execute
+            try {
+                channel.send(
+                    mapOf(
+                        "type" to JoinProtocol.LISTENER_STATUS,
+                        "headphones" to headphonesConnected,
+                    ),
+                )
+            } catch (error: Exception) {
+                HamsLog.warn("listener", "status failed: ${error.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun startListenerAudio(
+        result: ListenerJoinResult.Accepted,
+        address: String,
+        target: ListenerPlayout,
+        link: Int,
+    ) {
         val transport = try {
             ListenerAudioTransport(
                 speakerAddress = address,
@@ -1099,19 +1453,19 @@ object SessionEngine {
                 key = result.sessionKey,
                 salt = result.salt,
                 onPacket = { packet ->
-                    if (headphonesConnected) {
-                        if (NativeAudio.pushEncoded(packet.payload)) {
-                            if (listenerFrameQueuedLogged.compareAndSet(false, true)) {
-                                HamsLog.event("audio", "first listener frame queued for playback")
-                            }
-                        } else if (listenerFrameRejectedLogged.compareAndSet(false, true)) {
-                            HamsLog.error("audio", "native playback queue rejected audio")
+                    if (playbackDeviceId == null) {
+                        target.reset()
+                    } else {
+                        target.offer(packet)
+                        if (listenerFrameQueuedLogged.compareAndSet(false, true)) {
+                            HamsLog.event("audio", "first listener frame queued for playback")
                         }
                     }
                 },
                 onFailure = { code ->
-                    if (code == "network_lost") scheduleReconnect(code)
-                    else {
+                    if (code == "network_lost") {
+                        executeIo("listener", "reconnect_failed") { onLinkDropped(link, code) }
+                    } else {
                         decryptFailureCount.incrementAndGet()
                         reportTransientError("audio", code)
                     }
@@ -1123,7 +1477,13 @@ object SessionEngine {
             return
         }
         try {
-            listenerAudio = transport
+            val current = synchronized(lock) {
+                (link == listenerLink.get()).also { if (it) listenerAudio = transport }
+            }
+            if (!current) {
+                closeQuietly("audio") { transport.close() }
+                return
+            }
             transport.start { socket -> bindSocketToWifi(socket) }
         } catch (error: Exception) {
             closeQuietly("audio") { transport.close() }
@@ -1134,36 +1494,44 @@ object SessionEngine {
         HamsLog.event("audio", "listener audio transport ready")
     }
 
-    private fun startListenerControl(socket: Socket) {
+    private fun startListenerControl(
+        result: ListenerJoinResult.Accepted,
+        channel: ControlChannel,
+        link: Int,
+    ) {
         executeIo("listener", "control_failed") {
             val codec = LengthPrefixedJsonCodec()
+            val cipher = synchronized(lock) { listenerCipher }
+            var finished: Pair<String, String>? = null
             try {
-                val input = DataInputStream(socket.getInputStream().buffered())
-                val output = DataOutputStream(socket.getOutputStream())
-                while (true) {
-                    val message = codec.read(input)
+                while (finished == null) {
+                    val message = codec.read(result.input)
                     if (message.isEmpty()) break
                     when (message["type"]) {
-                        JoinProtocol.PING -> codec.write(output, mapOf("type" to JoinProtocol.PONG))
-                        JoinProtocol.STATE -> {
-                            val incoming = message["state"]?.toString()
-                            synchronized(lock) {
-                                state = when (incoming) {
-                                    "paused" -> "paused"
-                                    "ended" -> "ended"
-                                    else -> if (headphonesConnected) "connected" else "waiting_headphones"
-                                }
-                                if (incoming == "ended") reason = "ended"
+                        JoinProtocol.PING -> channel.send(mapOf("type" to JoinProtocol.PONG))
+                        JoinProtocol.PONG -> (message["t"] as? Number)?.let {
+                            roundTripMs = SystemClock.elapsedRealtime() - it.toLong()
+                        }
+                        JoinProtocol.STATE -> when (message["state"]?.toString()) {
+                            "ended" -> finished = "ended" to "ended"
+                            else -> {
+                                speakerPaused = message["state"] == "paused"
+                                refreshListenerState()
+                                emit()
                             }
-                            emit()
-                            if (incoming == "ended") break
                         }
                         JoinProtocol.KICK -> {
-                            finishListener("denied", message["reason"]?.toString() ?: "removed")
                             HamsLog.event("listener", "KICK received")
-                            break
+                            finished = "denied" to (message["reason"]?.toString() ?: "removed")
                         }
                         JoinProtocol.REKEY -> applyRekey(message)
+                        JoinProtocol.CHAT -> {
+                            val data = message["data"] as? String
+                            if (data != null && cipher != null) {
+                                val chat = cipher.open(data)
+                                if (link == listenerLink.get()) onSpeakerChat(chat)
+                            }
+                        }
                         JoinProtocol.SESSION_INFO -> {
                             synchronized(lock) {
                                 lastSpeakerName =
@@ -1176,20 +1544,19 @@ object SessionEngine {
                     }
                 }
             } catch (error: Exception) {
-                if (synchronized(lock) { controlSocket } === socket) {
+                if (link == listenerLink.get()) {
                     HamsLog.warn("listener", "control closed: ${error.javaClass.simpleName}")
                 }
-            } finally {
-                val shouldReconnect = synchronized(lock) {
-                    controlSocket === socket &&
-                        (state == "connected" || state == "paused" || state == "waiting_headphones")
-                }
-                if (shouldReconnect) {
-                    scheduleReconnect("network_lost")
-                } else if (synchronized(lock) { state == "ended" }) {
-                    finishListener("ended", "ended")
-                }
             }
+            val outcome = finished
+            if (outcome == null) onLinkDropped(link, "network_lost")
+            else if (link == listenerLink.get()) finishListener(outcome.first, outcome.second)
+        }
+    }
+
+    private fun refreshListenerState() = synchronized(lock) {
+        if (role == "listener" && state in liveListenerStates) {
+            state = listenerState(headphonesConnected, mute.interrupted, speakerPaused)
         }
     }
 
@@ -1202,12 +1569,8 @@ object SessionEngine {
                 wrapped,
                 JoinProtocol.AAD.toByteArray(StandardCharsets.UTF_8),
             )
-            val epoch = (message["epoch"] as? Number)?.toInt() ?: 0
             val salt = synchronized(lock) { listenerSalt } ?: ByteArray(4)
-            synchronized(lock) {
-                listenerSessionKey = key
-                listenerEpoch = epoch
-            }
+            synchronized(lock) { listenerSessionKey = key }
             listenerAudio?.updateKey(key, salt)
             HamsLog.event("audio", "rekey applied")
         } catch (error: Exception) {
@@ -1216,58 +1579,91 @@ object SessionEngine {
         }
     }
 
-    private fun startListenerHeartbeat() {
+    private fun startListenerHeartbeat(channel: ControlChannel, link: Int) {
         listenerHeartbeat?.cancel(false)
         listenerHeartbeat = scheduler.scheduleAtFixedRate({ runScheduled("listener", "heartbeat_failed") {
-            val socket = synchronized(lock) { controlSocket }
-            if (socket != null) {
-                try {
-                    LengthPrefixedJsonCodec().write(
-                        DataOutputStream(socket.getOutputStream()),
-                        mapOf("type" to JoinProtocol.PING),
-                    )
-                } catch (error: Exception) {
-                    HamsLog.warn("listener", "heartbeat failed: ${error.javaClass.simpleName}")
-                    scheduleReconnect("network_lost")
-                }
+            if (link != listenerLink.get()) return@runScheduled
+            try {
+                channel.send(
+                    mapOf("type" to JoinProtocol.PING, "t" to SystemClock.elapsedRealtime()),
+                )
+            } catch (error: Exception) {
+                HamsLog.warn("listener", "heartbeat failed: ${error.javaClass.simpleName}")
+                executeIo("listener", "reconnect_failed") { onLinkDropped(link, "network_lost") }
             }
+            // Retries a headphone stream that could not be opened earlier.
+            syncPlayback()
         } }, 0, 2, TimeUnit.SECONDS)
     }
 
     private fun cancelConnection() {
-        listenerGeneration.incrementAndGet()
+        val channel = synchronized(lock) {
+            listenerChannel.also { listenerChannel = null; controlSocket = null }
+        }
+        if (channel != null) {
+            executeIo("listener", "control_failed") {
+                closeQuietly("listener") {
+                    channel.send(mapOf("type" to JoinProtocol.LEAVE))
+                    channel.finishSending()
+                }
+                closeQuietly("listener") { channel.close() }
+            }
+        }
         cancelListenerInternal(notify = true)
     }
 
-    private fun cancelListenerInternal(notify: Boolean) {
-        meterFuture?.cancel(false)
-        meterFuture = null
-        audioLevel = 0.0
+    /** Closes the link to the speaker but keeps the session and its service. */
+    private fun teardownListener() {
+        listenerLink.incrementAndGet()
         listenerHeartbeat?.cancel(false)
         listenerHeartbeat = null
-        reconnectFuture?.cancel(false)
-        reconnectFuture = null
-        closeQuietly("listener") { connectingSocket?.close() }
-        closeQuietly("listener") { controlSocket?.close() }
-        closeQuietly("listener") { listenerAudio?.close() }
-        NativeAudio.stopPlayback()
-        playbackStarted = false
+        val audio: ListenerAudioTransport?
         synchronized(lock) {
+            closeQuietly("listener") { connectingSocket?.close() }
+            closeQuietly("listener") { controlSocket?.close() }
+            audio = listenerAudio
+            playout?.close()
             connectingSocket = null
             controlSocket = null
+            listenerChannel = null
             listenerAudio = null
+            playout = null
+            roundTripMs = null
             listenerSessionKey = null
             listenerSalt = null
             listenerWrapKey = null
+            listenerCipher = null
+        }
+        inbox.offline()
+        closeQuietly("listener") { audio?.close() }
+        syncPlayback()
+    }
+
+    private fun cancelListenerInternal(notify: Boolean) {
+        listenerGeneration.incrementAndGet()
+        teardownListener()
+        meterFuture?.cancel(false)
+        meterFuture = null
+        audioLevel = 0.0
+        reconnectFuture?.cancel(false)
+        reconnectFuture = null
+        synchronized(lock) {
             lastSpeakerName = null
             lastSpeakerTitle = null
+            reconnectRequest = null
+            mute.reset()
             role = "idle"
             state = "idle"
             reason = null
         }
+        inbox.clear()
+        notifier.clearListener()
+        chatRevision.incrementAndGet()
         releaseNetwork()
         releaseMulticastLock()
-        closeQuietly("listener") { appContext.stopService(Intent(appContext, ListenerService::class.java)) }
+        closeQuietly("listener") {
+            SessionForegroundService.stop(appContext, ListenerService::class.java)
+        }
         HamsLog.event("listener", "connection cancelled")
         if (notify) emit()
     }
@@ -1278,47 +1674,88 @@ object SessionEngine {
             role = "listener"
             state = finalState
             reason = finalReason
-            reconnectRequest = null
         }
         emit()
     }
 
-    private fun scheduleReconnect(cause: String) {
-        val request = synchronized(lock) { reconnectRequest } ?: return
-        if (synchronized(lock) { state == "ended" || state == "denied" }) return
-        val elapsed = System.currentTimeMillis() - synchronized(lock) { reconnectStartedAt }
-        if (elapsed >= 10 * 60_000L) {
+    /** An established link broke. Later reports about the same link are ignored. */
+    private fun onLinkDropped(link: Int, cause: String) {
+        val generation = synchronized(lock) {
+            if (link != listenerLink.get() || reconnectRequest == null) return
+            if (state !in liveListenerStates) return
+            state = "reconnecting"
+            reason = cause
+            listenerGeneration.get()
+        }
+        teardownListener()
+        scheduleReconnect(cause, generation)
+    }
+
+    private fun scheduleReconnect(cause: String, generation: Int) {
+        val delay = reconnectPolicy.nextDelayMs()
+        if (delay == null) {
             finishListener("error", "reconnect_timeout")
             return
         }
         synchronized(lock) {
-            if (reconnectFuture != null) return
+            if (generation != listenerGeneration.get()) return
             state = "reconnecting"
             reason = cause
-            val delays = longArrayOf(1_000, 2_000, 3_000, 5_000)
-            val delay = delays[minOf(reconnectAttempt, delays.lastIndex)]
-            reconnectAttempt++
-            reconnectFuture = scheduler.schedule({ runScheduled("listener", "reconnect_failed") {
-                synchronized(lock) { reconnectFuture = null }
-                HamsLog.event("listener", "reconnect attempt")
-                connectListener(request.address, request.port, request.pin, request.deviceId, request.name)
-            } }, delay, TimeUnit.MILLISECONDS)
+            reconnectFuture = scheduler.schedule({
+                executeIo("listener", "reconnect_failed") { reconnect(generation) }
+            }, delay, TimeUnit.MILLISECONDS)
         }
         HamsLog.warn("listener", "reconnecting after $cause")
         emit()
     }
 
-    private fun maybeStartPlayback() {
-        if (playbackStarted) return
-        val route = audioRoute?.current() ?: return
-        if (!headphonesConnected) return
-        if (synchronized(lock) { listenerSessionKey } == null) return
-        playbackSignalLogged.set(false)
-        playbackStarted = NativeAudio.startPlayback(route.id)
-        if (playbackStarted) {
-            HamsLog.event("audio", "headphone playback started")
-        } else {
-            HamsLog.warn("audio", "headphone playback failed to start")
+    private fun reconnect(generation: Int) {
+        if (generation != listenerGeneration.get()) return
+        HamsLog.event("listener", "reconnect attempt")
+        try {
+            ensureWifiNetwork()
+            // The first retry uses the known address. After that the speaker's
+            // address may have changed, so look for the same speaker again.
+            if (reconnectPolicy.attempts() > 1) probe()
+        } catch (error: Exception) {
+            HamsLog.warn("listener", "rediscovery failed: ${error.javaClass.simpleName}")
+        }
+        val request = synchronized(lock) {
+            if (generation != listenerGeneration.get()) return
+            val known = reconnectRequest ?: return
+            val speaker = known.speakerDeviceId?.let { id ->
+                visibleSpeakers().lastOrNull { it.deviceId == id }
+            }
+            val address = speaker?.address ?: known.address
+            val port = speaker?.tcpPort?.toInt() ?: known.port
+            known.copy(address = address, port = port).also { reconnectRequest = it }
+        }
+        join(request, generation, reconnecting = true)
+    }
+
+    /**
+     * Makes the output stream match the current situation: open on the preferred
+     * allowed headphone device, or closed. Safe to call at any time.
+     */
+    private fun syncPlayback() {
+        synchronized(playbackLock) {
+            val hasSession = synchronized(lock) { listenerSessionKey != null }
+            val route = if (hasSession && !mute.interrupted) audioRoute?.current() else null
+            val current = playbackDeviceId
+            if (current != null && current == route?.id && !NativeAudio.playbackLost()) return
+            if (current != null) {
+                playbackDeviceId = null
+                NativeAudio.stopPlayback()
+                HamsLog.event("audio", "headphone playback stopped")
+            }
+            if (route == null) return
+            playbackSignalLogged.set(false)
+            if (NativeAudio.startPlayback(route.id)) {
+                playbackDeviceId = route.id
+                HamsLog.event("audio", "headphone playback started")
+            } else {
+                HamsLog.warn("audio", "headphone playback failed to start")
+            }
         }
     }
 
@@ -1327,20 +1764,34 @@ object SessionEngine {
         val changed = connected != headphonesConnected
         headphonesConnected = connected
         if (role == "listener") {
-            if (connected) {
-                maybeStartPlayback()
-                synchronized(lock) {
-                    if (state == "waiting_headphones") state = "connected"
-                }
-            } else {
-                NativeAudio.stopPlayback()
-                playbackStarted = false
-                synchronized(lock) {
-                    if (state == "connected") state = "waiting_headphones"
-                }
-            }
+            syncPlayback()
+            refreshListenerState()
+            if (changed) sendListenerStatus()
         }
         if (changed || role == "listener") emit()
+    }
+
+    /** A call or another app took, or gave back, the audio output. */
+    private fun onInterrupted(interrupted: Boolean) {
+        if (role == "idle") return
+        mute.setInterrupted(interrupted)
+        HamsLog.event("audio", if (interrupted) "audio focus lost" else "audio focus regained")
+        if (role == "speaker") {
+            applyMute()
+        } else {
+            syncPlayback()
+            refreshListenerState()
+            emit()
+        }
+    }
+
+    private fun resumeAudio() {
+        if (role != "listener") return
+        mute.setInterrupted(false)
+        SessionForegroundService.requestFocus()
+        syncPlayback()
+        refreshListenerState()
+        emit()
     }
 
     // -------------------------------------------------------------- discovery
@@ -1446,8 +1897,14 @@ object SessionEngine {
                             if (boundNetwork == network) boundNetwork = null
                         }
                         HamsLog.warn("wifi", "network lost")
-                        if (role == "listener") scheduleReconnect("network_lost")
-                        else emitError("network_lost")
+                        if (role == "listener") {
+                            val link = listenerLink.get()
+                            executeIo("listener", "reconnect_failed") {
+                                onLinkDropped(link, "network_lost")
+                            }
+                        } else {
+                            emitError("network_lost")
+                        }
                     }
                 }
                 networkCallback = callback
@@ -1521,22 +1978,20 @@ object SessionEngine {
     // ------------------------------------------------------------------ misc
 
     private fun setMuted(value: Boolean) {
-        muted = value
-        NativeAudio.setMuted(value)
-        if (role == "speaker") {
-            synchronized(lock) { state = if (value) "paused" else "live" }
-            val sessions = synchronized(lock) { listeners.values.toList() }
-            val message = mapOf(
-                "type" to JoinProtocol.STATE,
-                "state" to if (value) "paused" else "live",
-            )
-            if (sessions.isNotEmpty()) {
-                executeIo("speaker", "control_failed") {
-                    sessions.forEach { sendToSession(it, message) }
-                }
-            }
-            emit()
+        if (role != "speaker") return
+        if (mute.setByUser(value)) SessionForegroundService.requestFocus()
+        applyMute()
+    }
+
+    private fun applyMute() {
+        val muted = mute.muted
+        NativeAudio.setMuted(muted)
+        synchronized(lock) {
+            if (state == "live" || state == "paused") state = if (muted) "paused" else "live"
         }
+        sendSpeakerState { synchronized(lock) { listeners.values.toList() } }
+        SessionForegroundService.refreshNotification()
+        emit()
     }
 
     private fun setBoost(value: Double) {
@@ -1556,6 +2011,9 @@ object SessionEngine {
             headphonesConnected = headphonesConnected,
             level = audioLevel,
             reason = reason,
+            muted = mute.muted,
+            elapsedSeconds = if (startedAtMs == 0L) null
+            else (SystemClock.elapsedRealtime() - startedAtMs) / 1_000,
             pendingRequests = pending.values.map {
                 RequestInfo(
                     deviceId = it.peer.deviceId,
@@ -1569,8 +2027,11 @@ object SessionEngine {
                     name = it.peer.name,
                     state = it.state,
                     headphones = it.headphones,
+                    questionsStopped = board?.isStopped(it.peer.deviceId) == true,
                 )
             },
+            chatRevision = chatRevision.get(),
+            chatUnread = (board?.unreadCount() ?: inbox.unreadCount()).toLong(),
         )
     }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "audio_engine.h"
+#include "limiter.h"
 
 #include <android/log.h>
 #include <algorithm>
@@ -34,28 +35,36 @@ uint32_t FloatRing::pop(float* output, uint32_t count) noexcept {
   return available;
 }
 
-bool FrameRing::push(const uint8_t* input, uint32_t count) noexcept {
-  if (count == 0 || count > kMaxFrame) return false;
+bool FrameRing::push(const uint8_t* input, uint32_t count, FrameKind kind) noexcept {
+  if (count > kMaxFrame || (count == 0) != (kind == FrameKind::kConceal)) return false;
   const auto write = write_.load(std::memory_order_relaxed);
   const auto read = read_.load(std::memory_order_acquire);
   if (write - read >= kSlots) return false;
   const auto slot = write % kSlots;
-  std::memcpy(data_[slot].data(), input, count);
+  if (count > 0) std::memcpy(data_[slot].data(), input, count);
+  kinds_[slot] = kind;
   sizes_[slot] = static_cast<uint16_t>(count);
   write_.store(write + 1, std::memory_order_release);
   return true;
 }
 
 uint32_t FrameRing::pop(uint8_t* output, uint32_t maxCount) noexcept {
+  uint32_t size = 0;
+  FrameKind kind = FrameKind::kNormal;
+  return popEntry(output, maxCount, size, kind) ? size : 0;
+}
+
+bool FrameRing::popEntry(uint8_t* output, uint32_t maxCount, uint32_t& size,
+                         FrameKind& kind) noexcept {
   const auto read = read_.load(std::memory_order_relaxed);
   const auto write = write_.load(std::memory_order_acquire);
-  if (read == write) return 0;
+  if (read == write) return false;
   const auto slot = read % kSlots;
-  const uint32_t size = sizes_[slot];
-  const uint32_t copy = std::min(size, maxCount);
-  std::memcpy(output, data_[slot].data(), copy);
+  size = std::min<uint32_t>(sizes_[slot], maxCount);
+  kind = kinds_[slot];
+  std::memcpy(output, data_[slot].data(), size);
   read_.store(read + 1, std::memory_order_release);
-  return copy;
+  return true;
 }
 
 AudioEngine::~AudioEngine() {
@@ -157,6 +166,7 @@ bool AudioEngine::startPlayback(int32_t deviceId) {
   std::lock_guard<std::mutex> lock(lifecycleMutex_);
   stopPlaybackLocked();
   outputRms_.store(0.0f, std::memory_order_release);
+  playbackLost_.store(false, std::memory_order_release);
   int error = OPUS_OK;
   decoder_.reset(opus_decoder_create(48000, 1, &error));
   if (!decoder_ || error != OPUS_OK) {
@@ -216,6 +226,7 @@ void AudioEngine::stopPlayback() noexcept {
 void AudioEngine::stopPlaybackLocked() noexcept {
   playbackRunning_.store(false, std::memory_order_release);
   outputRms_.store(0.0f, std::memory_order_release);
+  playbackLost_.store(false, std::memory_order_release);
   if (output_) output_->requestStop();
   if (decoderThread_ && decoderThread_->joinable()) decoderThread_->join();
   decoderThread_.reset();
@@ -224,6 +235,14 @@ void AudioEngine::stopPlaybackLocked() noexcept {
   decoder_.reset();
   playbackEncoded_.reset();
   playbackPcm_.reset();
+}
+
+void AudioEngine::onErrorAfterClose(oboe::AudioStream* stream, oboe::Result) {
+  // Never reopen here: the session engine must first confirm that an allowed
+  // headphone route still exists.
+  if (stream != nullptr && stream->getDirection() == oboe::Direction::Output) {
+    playbackLost_.store(true, std::memory_order_release);
+  }
 }
 
 oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, void* audioData,
@@ -312,14 +331,16 @@ void AudioEngine::decodeLoop() {
   std::array<float, 960> pcm{};
   float levelerGain = 1.0f;
   while (playbackRunning_.load(std::memory_order_acquire)) {
-    const uint32_t size = playbackEncoded_.pop(frame.data(), frame.size());
-    if (size == 0) {
+    uint32_t size = 0;
+    FrameKind kind = FrameKind::kNormal;
+    if (!playbackEncoded_.popEntry(frame.data(), frame.size(), size, kind)) {
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
       continue;
     }
     const int decoded = opus_decode_float(
-        decoder_.get(), frame.data(), static_cast<opus_int32>(size),
-        pcm.data(), static_cast<int>(pcm.size()), 0);
+        decoder_.get(), kind == FrameKind::kConceal ? nullptr : frame.data(),
+        static_cast<opus_int32>(size), pcm.data(), static_cast<int>(pcm.size()),
+        kind == FrameKind::kRecover ? 1 : 0);
     if (decoded > 0) {
       double energy = 0.0;
       for (int i = 0; i < decoded; ++i) {
@@ -338,14 +359,7 @@ void AudioEngine::decodeLoop() {
         levelerGain += (targetGain - levelerGain) * alpha;
       }
       const float boost = boost_.load(std::memory_order_acquire);
-      constexpr float kCeiling = 0.89125f;
-      for (int i = 0; i < decoded; ++i) {
-        const float boosted = pcm[i] * levelerGain * boost;
-        pcm[i] = std::fabs(boosted) <= kCeiling
-            ? boosted
-            : std::copysign(kCeiling * std::tanh(std::fabs(boosted) / kCeiling),
-                            boosted);
-      }
+      for (int i = 0; i < decoded; ++i) pcm[i] = softLimit(pcm[i] * levelerGain * boost);
       playbackPcm_.push(pcm.data(), static_cast<uint32_t>(decoded));
     }
   }

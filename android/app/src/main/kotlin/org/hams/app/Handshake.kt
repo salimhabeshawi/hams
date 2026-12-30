@@ -25,11 +25,16 @@ object JoinProtocol {
     const val LEAVE = "LEAVE"
     const val REKEY = "REKEY"
     const val SESSION_INFO = "SESSION_INFO"
+    const val LISTENER_STATUS = "LISTENER_STATUS"
+    /** Encrypted for one listener: `{data}`, see [ChatCipher]. */
+    const val CHAT = "CHAT"
     const val AAD = "hams-join"
 }
 
 data class SpeakerPeer(
     val socket: Socket,
+    /** Keep reading from this stream: it may already hold the next frames. */
+    val input: DataInputStream,
     val deviceId: String,
     val name: String,
     val publicKey: PublicKey,
@@ -99,6 +104,7 @@ class SpeakerHandshake(
             val decision = admission.decide(deviceId, pinCorrect, accept = true)
             val peer = SpeakerPeer(
                 socket = socket,
+                input = input,
                 deviceId = deviceId,
                 name = listenerName,
                 publicKey = listenerPublic,
@@ -109,6 +115,7 @@ class SpeakerHandshake(
                 AdmissionDecision.ACCEPT -> {
                     val listenerId = accept(peer)
                     if (listenerId == null) {
+                        admission.hold(deviceId)
                         JoinOutcome.Denied("error", 0)
                     } else {
                         HamsLog.event("speaker", "JOIN_ACCEPT sent")
@@ -218,6 +225,8 @@ class SpeakerHandshake(
 sealed class ListenerJoinResult {
     data class Accepted(
         val socket: Socket,
+        /** Keep reading from this stream: it may already hold the next frames. */
+        val input: DataInputStream,
         val sessionKey: ByteArray,
         val salt: ByteArray,
         val epoch: Int,
@@ -303,6 +312,7 @@ class ListenerHandshake(
                     HamsLog.event("listener", "JOIN_ACCEPT received")
                     ListenerJoinResult.Accepted(
                         socket = socket,
+                        input = input,
                         sessionKey = sessionKey,
                         salt = HamsBase64.decode(response["salt"]?.toString() ?: ""),
                         epoch = (response["epoch"] as? Number)?.toInt() ?: 0,

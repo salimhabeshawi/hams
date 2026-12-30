@@ -10,6 +10,7 @@ and copyright notices remain applicable.
 | AndroidX and Kotlin | Android platform integration | Apache-2.0 |
 | Oboe | Low-latency Android audio I/O | Apache-2.0 |
 | libopus | Audio codec source vendored under `android/app/src/main/cpp/vendor` | BSD-3-Clause |
+| Roboto Flex | Bundled typeface, license in `assets/fonts/OFL.txt` | OFL-1.1 |
 | `flutter_riverpod` | State management | MIT |
 | `go_router` | Navigation | BSD-3-Clause |
 | `shared_preferences` | Local preferences | BSD-3-Clause |

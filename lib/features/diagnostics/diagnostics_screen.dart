@@ -3,37 +3,40 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+
+import '../../core/l10n/l10n.dart';
+
 import 'package:flutter/services.dart';
 
 import '../../core/persistence/app_preferences.dart';
 import '../../platform/engine.dart';
 
 class DiagnosticsScreen extends StatefulWidget {
-  const DiagnosticsScreen({required this.preferences, super.key});
+  const DiagnosticsScreen({required this.preferences, this.engine, super.key});
   final AppPreferences preferences;
+  final Engine? engine;
 
   @override
   State<DiagnosticsScreen> createState() => _DiagnosticsScreenState();
 }
 
 class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
-  final Engine _engine = Engine();
+  late final Engine _engine = widget.engine ?? Engine();
   EngineSnapshot? _snapshot;
   Map<Object?, Object?>? _nativeReport;
   List<String> _logs = const <String>[];
   StreamSubscription<Map<Object?, Object?>>? _events;
   Timer? _timer;
-  bool _developer = false;
-  bool _loopback = false;
-  bool _tone = false;
-  int _versionTaps = 0;
   String? _copyStatus;
 
   @override
   void initState() {
     super.initState();
     _events = _engine.eventStream.listen(
-      (_) => _refresh(),
+      (event) {
+        // Level events arrive 20 times a second and change nothing here.
+        if (event['eventType'] != 'level') _refresh();
+      },
       onError: (Object error, StackTrace stackTrace) {
         debugPrint('Hams diagnostics event error: $error\n$stackTrace');
       },
@@ -80,16 +83,14 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
         _nativeReport?['headphonesConnected'] ??
         _snapshot?.headphonesConnected ??
         false,
-    'bufferDepthMs': _nativeReport?['bufferDepthMs'] ?? 40,
-    'estimatedLatencyMs': _nativeReport?['estimatedLatencyMs'] ?? 40,
-    'packetLossPercent': _nativeReport?['packetLossPercent'] ?? 0,
-    'jitterMs': _nativeReport?['jitterMs'] ?? 0,
+    'bufferDepthMs': _nativeReport?['bufferDepthMs'],
+    'estimatedLatencyMs': _nativeReport?['estimatedLatencyMs'],
+    'packetLossPercent': _nativeReport?['packetLossPercent'],
+    'jitterMs': _nativeReport?['jitterMs'],
     'codec':
         _nativeReport?['codec'] ?? 'Opus 48 kHz mono, 32 kbps constrained VBR',
     'noiseReduction': widget.preferences.noiseReduction,
-    'recentLog': _logs.length > 40
-        ? _logs.sublist(_logs.length - 40)
-        : _logs,
+    'recentLog': _logs.length > 40 ? _logs.sublist(_logs.length - 40) : _logs,
   };
 
   Future<void> _copyReport() async {
@@ -99,57 +100,55 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
       ),
     );
     if (mounted) {
-      setState(() => _copyStatus = 'Report copied without personal data');
+      setState(() => _copyStatus = context.l10n.reportCopied);
     }
   }
 
-  Future<void> _setDeveloper(bool enabled) async {
-    setState(() => _developer = enabled);
-    if (!enabled) {
-      _loopback = false;
-      _tone = false;
-      await _engine.setDeveloperTest(loopback: false, tone: false);
-    }
+  /// Playback figures exist only while this phone is listening.
+  String _metric(String key, String unit, {int digits = 0}) {
+    final value = _nativeReport?[key];
+    return value is num ? '${value.toStringAsFixed(digits)} $unit' : '—';
   }
 
   @override
   Widget build(BuildContext context) {
     final snapshot = _snapshot;
     return Scaffold(
-      appBar: AppBar(title: const Text('Diagnostics')),
+      appBar: AppBar(title: Text(context.l10n.diagnosticsTitle)),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           _MetricCard(
-            label: 'Session',
-            value: snapshot?.state ?? 'Unavailable',
+            label: context.l10n.sessionLabel,
+            value: snapshot?.state ?? context.l10n.unavailable,
           ),
           _MetricCard(
-            label: 'Listeners',
+            label: context.l10n.listenersTitle,
             value:
                 '${snapshot?.listenerCount ?? 0} / ${snapshot?.maxListeners ?? 50}',
           ),
           _MetricCard(
-            label: 'Packet loss',
-            value: '${_nativeReport?['packetLossPercent'] ?? 0}%',
+            label: context.l10n.packetLoss,
+            value: _metric('packetLossPercent', '%', digits: 1),
           ),
           _MetricCard(
-            label: 'Jitter / estimated latency',
-            value:
-                '${_nativeReport?['jitterMs'] ?? 0} ms / '
-                '${_nativeReport?['estimatedLatencyMs'] ?? 40} ms',
+            label: context.l10n.jitter,
+            value: _metric('jitterMs', 'ms'),
           ),
           _MetricCard(
-            label: 'Local interfaces',
+            label: context.l10n.bufferedAudio,
+            value: _metric('bufferDepthMs', 'ms'),
+          ),
+          _MetricCard(
+            label: context.l10n.estimatedDelay,
+            value: _metric('estimatedLatencyMs', 'ms'),
+          ),
+          _MetricCard(
+            label: context.l10n.localInterfaces,
             value:
                 '${(_nativeReport?['localAddresses'] as List?)?.length ?? 0}',
           ),
-          const ListTile(
-            title: Text('Per-listener health'),
-            subtitle: Text(
-              'No listener metrics are available until a session is active.',
-            ),
-          ),
+          ListTile(subtitle: Text(context.l10n.metricsHint)),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -160,7 +159,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Connection log',
+                          context.l10n.connectionLog,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ),
@@ -169,13 +168,13 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                           await _engine.clearLogs();
                           await _refresh();
                         },
-                        child: const Text('Clear'),
+                        child: Text(context.l10n.clear),
                       ),
                     ],
                   ),
                   const SizedBox(height: 4),
                   if (_logs.isEmpty)
-                    const Text('No entries yet.')
+                    Text(context.l10n.noLogEntries)
                   else
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 240),
@@ -207,51 +206,11 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
             ),
           ),
           ListTile(
-            title: const Text('Copy report'),
-            subtitle: Text(
-              _copyStatus ?? 'Names and device identifiers are excluded',
-            ),
+            title: Text(context.l10n.copyReport),
+            subtitle: Text(_copyStatus ?? context.l10n.copyReportHint),
             leading: const Icon(Icons.copy_all_outlined),
             onTap: _copyReport,
           ),
-          GestureDetector(
-            onTap: () {
-              _versionTaps++;
-              if (_versionTaps >= 7 && !_developer) _setDeveloper(true);
-            },
-            child: const ListTile(
-              title: Text('Hams 1.0.0'),
-              subtitle: Text('Tap seven times for developer tools'),
-            ),
-          ),
-          if (_developer) ...[
-            const Divider(height: 32),
-            Text(
-              'Developer tools',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            SwitchListTile(
-              title: const Text('Single-device loopback'),
-              subtitle: const Text('Use the local engine path on 127.0.0.1'),
-              value: _loopback,
-              onChanged: (value) async {
-                setState(() => _loopback = value);
-                await _engine.setDeveloperTest(loopback: value, tone: _tone);
-              },
-            ),
-            SwitchListTile(
-              title: const Text('Test tone'),
-              subtitle: const Text('Generate a bounded diagnostic tone'),
-              value: _tone,
-              onChanged: (value) async {
-                setState(() => _tone = value);
-                await _engine.setDeveloperTest(
-                  loopback: _loopback,
-                  tone: value,
-                );
-              },
-            ),
-          ],
         ],
       ),
     );

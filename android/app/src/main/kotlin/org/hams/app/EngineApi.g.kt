@@ -320,7 +320,8 @@ data class ListenerInfo (
   val deviceId: String? = null,
   val name: String? = null,
   val state: String? = null,
-  val headphones: Boolean? = null
+  val headphones: Boolean? = null,
+  val questionsStopped: Boolean? = null
 )
  {
   companion object {
@@ -329,7 +330,8 @@ data class ListenerInfo (
       val name = pigeonVar_list[1] as String?
       val state = pigeonVar_list[2] as String?
       val headphones = pigeonVar_list[3] as Boolean?
-      return ListenerInfo(deviceId, name, state, headphones)
+      val questionsStopped = pigeonVar_list[4] as Boolean?
+      return ListenerInfo(deviceId, name, state, headphones, questionsStopped)
     }
   }
   fun toList(): List<Any?> {
@@ -338,6 +340,7 @@ data class ListenerInfo (
       name,
       state,
       headphones,
+      questionsStopped,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -348,7 +351,7 @@ data class ListenerInfo (
       return true
     }
     val other = other as ListenerInfo
-    return EngineApiPigeonUtils.deepEquals(this.deviceId, other.deviceId) && EngineApiPigeonUtils.deepEquals(this.name, other.name) && EngineApiPigeonUtils.deepEquals(this.state, other.state) && EngineApiPigeonUtils.deepEquals(this.headphones, other.headphones)
+    return EngineApiPigeonUtils.deepEquals(this.deviceId, other.deviceId) && EngineApiPigeonUtils.deepEquals(this.name, other.name) && EngineApiPigeonUtils.deepEquals(this.state, other.state) && EngineApiPigeonUtils.deepEquals(this.headphones, other.headphones) && EngineApiPigeonUtils.deepEquals(this.questionsStopped, other.questionsStopped)
   }
 
   override fun hashCode(): Int {
@@ -357,10 +360,11 @@ data class ListenerInfo (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.name)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.state)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.headphones)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.questionsStopped)
     return result
   }
   override fun toString(): String {
-    return "ListenerInfo(deviceId=$deviceId, name=$name, state=$state, headphones=$headphones)"
+    return "ListenerInfo(deviceId=$deviceId, name=$name, state=$state, headphones=$headphones, questionsStopped=$questionsStopped)"
   }
 }
 
@@ -376,8 +380,12 @@ data class EngineSnapshot (
   val headphonesConnected: Boolean? = null,
   val level: Double? = null,
   val reason: String? = null,
+  val muted: Boolean? = null,
+  val elapsedSeconds: Long? = null,
   val pendingRequests: List<RequestInfo>? = null,
-  val listeners: List<ListenerInfo>? = null
+  val listeners: List<ListenerInfo>? = null,
+  val chatRevision: Long? = null,
+  val chatUnread: Long? = null
 )
  {
   companion object {
@@ -392,9 +400,13 @@ data class EngineSnapshot (
       val headphonesConnected = pigeonVar_list[7] as Boolean?
       val level = pigeonVar_list[8] as Double?
       val reason = pigeonVar_list[9] as String?
-      val pendingRequests = pigeonVar_list[10] as List<RequestInfo>?
-      val listeners = pigeonVar_list[11] as List<ListenerInfo>?
-      return EngineSnapshot(state, sessionId, title, speakerName, listenerCount, maxListeners, networkReady, headphonesConnected, level, reason, pendingRequests, listeners)
+      val muted = pigeonVar_list[10] as Boolean?
+      val elapsedSeconds = pigeonVar_list[11] as Long?
+      val pendingRequests = pigeonVar_list[12] as List<RequestInfo>?
+      val listeners = pigeonVar_list[13] as List<ListenerInfo>?
+      val chatRevision = pigeonVar_list[14] as Long?
+      val chatUnread = pigeonVar_list[15] as Long?
+      return EngineSnapshot(state, sessionId, title, speakerName, listenerCount, maxListeners, networkReady, headphonesConnected, level, reason, muted, elapsedSeconds, pendingRequests, listeners, chatRevision, chatUnread)
     }
   }
   fun toList(): List<Any?> {
@@ -409,8 +421,12 @@ data class EngineSnapshot (
       headphonesConnected,
       level,
       reason,
+      muted,
+      elapsedSeconds,
       pendingRequests,
       listeners,
+      chatRevision,
+      chatUnread,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -421,7 +437,7 @@ data class EngineSnapshot (
       return true
     }
     val other = other as EngineSnapshot
-    return EngineApiPigeonUtils.deepEquals(this.state, other.state) && EngineApiPigeonUtils.deepEquals(this.sessionId, other.sessionId) && EngineApiPigeonUtils.deepEquals(this.title, other.title) && EngineApiPigeonUtils.deepEquals(this.speakerName, other.speakerName) && EngineApiPigeonUtils.deepEquals(this.listenerCount, other.listenerCount) && EngineApiPigeonUtils.deepEquals(this.maxListeners, other.maxListeners) && EngineApiPigeonUtils.deepEquals(this.networkReady, other.networkReady) && EngineApiPigeonUtils.deepEquals(this.headphonesConnected, other.headphonesConnected) && EngineApiPigeonUtils.deepEquals(this.level, other.level) && EngineApiPigeonUtils.deepEquals(this.reason, other.reason) && EngineApiPigeonUtils.deepEquals(this.pendingRequests, other.pendingRequests) && EngineApiPigeonUtils.deepEquals(this.listeners, other.listeners)
+    return EngineApiPigeonUtils.deepEquals(this.state, other.state) && EngineApiPigeonUtils.deepEquals(this.sessionId, other.sessionId) && EngineApiPigeonUtils.deepEquals(this.title, other.title) && EngineApiPigeonUtils.deepEquals(this.speakerName, other.speakerName) && EngineApiPigeonUtils.deepEquals(this.listenerCount, other.listenerCount) && EngineApiPigeonUtils.deepEquals(this.maxListeners, other.maxListeners) && EngineApiPigeonUtils.deepEquals(this.networkReady, other.networkReady) && EngineApiPigeonUtils.deepEquals(this.headphonesConnected, other.headphonesConnected) && EngineApiPigeonUtils.deepEquals(this.level, other.level) && EngineApiPigeonUtils.deepEquals(this.reason, other.reason) && EngineApiPigeonUtils.deepEquals(this.muted, other.muted) && EngineApiPigeonUtils.deepEquals(this.elapsedSeconds, other.elapsedSeconds) && EngineApiPigeonUtils.deepEquals(this.pendingRequests, other.pendingRequests) && EngineApiPigeonUtils.deepEquals(this.listeners, other.listeners) && EngineApiPigeonUtils.deepEquals(this.chatRevision, other.chatRevision) && EngineApiPigeonUtils.deepEquals(this.chatUnread, other.chatUnread)
   }
 
   override fun hashCode(): Int {
@@ -436,12 +452,240 @@ data class EngineSnapshot (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.headphonesConnected)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.level)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.reason)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.muted)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.elapsedSeconds)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.pendingRequests)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.listeners)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.chatRevision)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.chatUnread)
     return result
   }
   override fun toString(): String {
-    return "EngineSnapshot(state=$state, sessionId=$sessionId, title=$title, speakerName=$speakerName, listenerCount=$listenerCount, maxListeners=$maxListeners, networkReady=$networkReady, headphonesConnected=$headphonesConnected, level=$level, reason=$reason, pendingRequests=$pendingRequests, listeners=$listeners)"
+    return "EngineSnapshot(state=$state, sessionId=$sessionId, title=$title, speakerName=$speakerName, listenerCount=$listenerCount, maxListeners=$maxListeners, networkReady=$networkReady, headphonesConnected=$headphonesConnected, level=$level, reason=$reason, muted=$muted, elapsedSeconds=$elapsedSeconds, pendingRequests=$pendingRequests, listeners=$listeners, chatRevision=$chatRevision, chatUnread=$chatUnread)"
+  }
+}
+
+/**
+ * An answer to a question the speaker asked everyone.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class ChatAnswer (
+  val id: String? = null,
+  val name: String? = null,
+  val deviceId: String? = null,
+  val text: String? = null,
+  val choice: Long? = null,
+  val shared: Boolean? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ChatAnswer {
+      val id = pigeonVar_list[0] as String?
+      val name = pigeonVar_list[1] as String?
+      val deviceId = pigeonVar_list[2] as String?
+      val text = pigeonVar_list[3] as String?
+      val choice = pigeonVar_list[4] as Long?
+      val shared = pigeonVar_list[5] as Boolean?
+      return ChatAnswer(id, name, deviceId, text, choice, shared)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      id,
+      name,
+      deviceId,
+      text,
+      choice,
+      shared,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ChatAnswer
+    return EngineApiPigeonUtils.deepEquals(this.id, other.id) && EngineApiPigeonUtils.deepEquals(this.name, other.name) && EngineApiPigeonUtils.deepEquals(this.deviceId, other.deviceId) && EngineApiPigeonUtils.deepEquals(this.text, other.text) && EngineApiPigeonUtils.deepEquals(this.choice, other.choice) && EngineApiPigeonUtils.deepEquals(this.shared, other.shared)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.id)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.name)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.deviceId)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.text)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.choice)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.shared)
+    return result
+  }
+  override fun toString(): String {
+    return "ChatAnswer(id=$id, name=$name, deviceId=$deviceId, text=$text, choice=$choice, shared=$shared)"
+  }
+}
+
+/**
+ * One question, message or question to everyone. Fields that a role may not
+ * see are null.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class ChatItem (
+  val id: String? = null,
+  val kind: String? = null,
+  val text: String? = null,
+  val name: String? = null,
+  val deviceId: String? = null,
+  val state: String? = null,
+  val reply: String? = null,
+  val shared: Boolean? = null,
+  val mine: Boolean? = null,
+  val stopped: Boolean? = null,
+  val problem: String? = null,
+  val choices: List<String>? = null,
+  val totals: List<Long>? = null,
+  val answers: List<ChatAnswer>? = null,
+  val done: Boolean? = null,
+  val myText: String? = null,
+  val myChoice: Long? = null,
+  val sharedAnswer: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ChatItem {
+      val id = pigeonVar_list[0] as String?
+      val kind = pigeonVar_list[1] as String?
+      val text = pigeonVar_list[2] as String?
+      val name = pigeonVar_list[3] as String?
+      val deviceId = pigeonVar_list[4] as String?
+      val state = pigeonVar_list[5] as String?
+      val reply = pigeonVar_list[6] as String?
+      val shared = pigeonVar_list[7] as Boolean?
+      val mine = pigeonVar_list[8] as Boolean?
+      val stopped = pigeonVar_list[9] as Boolean?
+      val problem = pigeonVar_list[10] as String?
+      val choices = pigeonVar_list[11] as List<String>?
+      val totals = pigeonVar_list[12] as List<Long>?
+      val answers = pigeonVar_list[13] as List<ChatAnswer>?
+      val done = pigeonVar_list[14] as Boolean?
+      val myText = pigeonVar_list[15] as String?
+      val myChoice = pigeonVar_list[16] as Long?
+      val sharedAnswer = pigeonVar_list[17] as String?
+      return ChatItem(id, kind, text, name, deviceId, state, reply, shared, mine, stopped, problem, choices, totals, answers, done, myText, myChoice, sharedAnswer)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      id,
+      kind,
+      text,
+      name,
+      deviceId,
+      state,
+      reply,
+      shared,
+      mine,
+      stopped,
+      problem,
+      choices,
+      totals,
+      answers,
+      done,
+      myText,
+      myChoice,
+      sharedAnswer,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ChatItem
+    return EngineApiPigeonUtils.deepEquals(this.id, other.id) && EngineApiPigeonUtils.deepEquals(this.kind, other.kind) && EngineApiPigeonUtils.deepEquals(this.text, other.text) && EngineApiPigeonUtils.deepEquals(this.name, other.name) && EngineApiPigeonUtils.deepEquals(this.deviceId, other.deviceId) && EngineApiPigeonUtils.deepEquals(this.state, other.state) && EngineApiPigeonUtils.deepEquals(this.reply, other.reply) && EngineApiPigeonUtils.deepEquals(this.shared, other.shared) && EngineApiPigeonUtils.deepEquals(this.mine, other.mine) && EngineApiPigeonUtils.deepEquals(this.stopped, other.stopped) && EngineApiPigeonUtils.deepEquals(this.problem, other.problem) && EngineApiPigeonUtils.deepEquals(this.choices, other.choices) && EngineApiPigeonUtils.deepEquals(this.totals, other.totals) && EngineApiPigeonUtils.deepEquals(this.answers, other.answers) && EngineApiPigeonUtils.deepEquals(this.done, other.done) && EngineApiPigeonUtils.deepEquals(this.myText, other.myText) && EngineApiPigeonUtils.deepEquals(this.myChoice, other.myChoice) && EngineApiPigeonUtils.deepEquals(this.sharedAnswer, other.sharedAnswer)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.id)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.kind)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.text)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.name)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.deviceId)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.state)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.reply)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.shared)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.mine)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.stopped)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.problem)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.choices)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.totals)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.answers)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.done)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.myText)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.myChoice)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.sharedAnswer)
+    return result
+  }
+  override fun toString(): String {
+    return "ChatItem(id=$id, kind=$kind, text=$text, name=$name, deviceId=$deviceId, state=$state, reply=$reply, shared=$shared, mine=$mine, stopped=$stopped, problem=$problem, choices=$choices, totals=$totals, answers=$answers, done=$done, myText=$myText, myChoice=$myChoice, sharedAnswer=$sharedAnswer)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class ChatState (
+  val revision: Long? = null,
+  val online: Boolean? = null,
+  val enabled: Boolean? = null,
+  val canAsk: Boolean? = null,
+  val items: List<ChatItem>? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ChatState {
+      val revision = pigeonVar_list[0] as Long?
+      val online = pigeonVar_list[1] as Boolean?
+      val enabled = pigeonVar_list[2] as Boolean?
+      val canAsk = pigeonVar_list[3] as Boolean?
+      val items = pigeonVar_list[4] as List<ChatItem>?
+      return ChatState(revision, online, enabled, canAsk, items)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      revision,
+      online,
+      enabled,
+      canAsk,
+      items,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ChatState
+    return EngineApiPigeonUtils.deepEquals(this.revision, other.revision) && EngineApiPigeonUtils.deepEquals(this.online, other.online) && EngineApiPigeonUtils.deepEquals(this.enabled, other.enabled) && EngineApiPigeonUtils.deepEquals(this.canAsk, other.canAsk) && EngineApiPigeonUtils.deepEquals(this.items, other.items)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.revision)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.online)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.enabled)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.canAsk)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.items)
+    return result
+  }
+  override fun toString(): String {
+    return "ChatState(revision=$revision, online=$online, enabled=$enabled, canAsk=$canAsk, items=$items)"
   }
 }
 
@@ -592,10 +836,25 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
       }
       134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          NetworkStatus.fromList(it)
+          ChatAnswer.fromList(it)
         }
       }
       135.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ChatItem.fromList(it)
+        }
+      }
+      136.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ChatState.fromList(it)
+        }
+      }
+      137.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          NetworkStatus.fromList(it)
+        }
+      }
+      138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           SpeakerAnnouncement.fromList(it)
         }
@@ -625,12 +884,24 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is NetworkStatus -> {
+      is ChatAnswer -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is SpeakerAnnouncement -> {
+      is ChatItem -> {
         stream.write(135)
+        writeValue(stream, value.toList())
+      }
+      is ChatState -> {
+        stream.write(136)
+        writeValue(stream, value.toList())
+      }
+      is NetworkStatus -> {
+        stream.write(137)
+        writeValue(stream, value.toList())
+      }
+      is SpeakerAnnouncement -> {
+        stream.write(138)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -644,7 +915,7 @@ interface EngineApi {
   fun version(): String
   fun networkStatus(): NetworkStatus
   fun snapshot(): EngineSnapshot
-  fun startSpeaker(deviceId: String, name: String, title: String?, pin: String?, autoAccept: Boolean)
+  fun startSpeaker(deviceId: String, name: String, title: String?, pin: String?, autoAccept: Boolean, trustedDeviceIds: List<String>, questionsEnabled: Boolean)
   fun stopSession()
   fun discover()
   fun speakers(): List<SpeakerAnnouncement>
@@ -652,8 +923,24 @@ interface EngineApi {
   fun cancelConnection()
   fun respondToRequest(deviceId: String, accept: Boolean, alwaysAllow: Boolean)
   fun removeListener(deviceId: String, block: Boolean)
+  fun setTrusted(deviceId: String, trusted: Boolean)
+  fun resumeAudio()
   fun setMuted(muted: Boolean)
   fun setBoost(boost: Double)
+  fun chat(): ChatState
+  fun setChatOpen(open: Boolean)
+  fun setQuestionAlerts(sound: Boolean, vibration: Boolean)
+  fun setQuestionsEnabled(enabled: Boolean)
+  fun setQuestionsStopped(deviceId: String, stopped: Boolean)
+  fun askQuestion(text: String): String?
+  fun withdrawQuestion(id: String): String?
+  fun answerPoll(id: String, text: String?, choice: Long?): String?
+  fun replyToQuestion(id: String, text: String): String?
+  fun messageEveryone(text: String): String?
+  fun askEveryone(text: String, choices: List<String>): String?
+  fun markAnswered(id: String)
+  fun shareItem(id: String, answerId: String?, shared: Boolean)
+  fun closePoll(id: String)
   fun logs(): List<String>
   fun clearLogs()
 
@@ -738,8 +1025,10 @@ interface EngineApi {
             val titleArg = args[2] as String?
             val pinArg = args[3] as String?
             val autoAcceptArg = args[4] as Boolean
+            val trustedDeviceIdsArg = args[5] as List<String>
+            val questionsEnabledArg = args[6] as Boolean
             val wrapped: List<Any?> = try {
-              api.startSpeaker(deviceIdArg, nameArg, titleArg, pinArg, autoAcceptArg)
+              api.startSpeaker(deviceIdArg, nameArg, titleArg, pinArg, autoAcceptArg, trustedDeviceIdsArg, questionsEnabledArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)
@@ -875,6 +1164,41 @@ interface EngineApi {
         }
       }
       run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.setTrusted$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val deviceIdArg = args[0] as String
+            val trustedArg = args[1] as Boolean
+            val wrapped: List<Any?> = try {
+              api.setTrusted(deviceIdArg, trustedArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.resumeAudio$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.resumeAudio()
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.setMuted$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
@@ -900,6 +1224,257 @@ interface EngineApi {
             val boostArg = args[0] as Double
             val wrapped: List<Any?> = try {
               api.setBoost(boostArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.chat$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.chat())
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.setChatOpen$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val openArg = args[0] as Boolean
+            val wrapped: List<Any?> = try {
+              api.setChatOpen(openArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.setQuestionAlerts$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val soundArg = args[0] as Boolean
+            val vibrationArg = args[1] as Boolean
+            val wrapped: List<Any?> = try {
+              api.setQuestionAlerts(soundArg, vibrationArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.setQuestionsEnabled$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val enabledArg = args[0] as Boolean
+            val wrapped: List<Any?> = try {
+              api.setQuestionsEnabled(enabledArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.setQuestionsStopped$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val deviceIdArg = args[0] as String
+            val stoppedArg = args[1] as Boolean
+            val wrapped: List<Any?> = try {
+              api.setQuestionsStopped(deviceIdArg, stoppedArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.askQuestion$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val textArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.askQuestion(textArg))
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.withdrawQuestion$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.withdrawQuestion(idArg))
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.answerPoll$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as String
+            val textArg = args[1] as String?
+            val choiceArg = args[2] as Long?
+            val wrapped: List<Any?> = try {
+              listOf(api.answerPoll(idArg, textArg, choiceArg))
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.replyToQuestion$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as String
+            val textArg = args[1] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.replyToQuestion(idArg, textArg))
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.messageEveryone$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val textArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.messageEveryone(textArg))
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.askEveryone$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val textArg = args[0] as String
+            val choicesArg = args[1] as List<String>
+            val wrapped: List<Any?> = try {
+              listOf(api.askEveryone(textArg, choicesArg))
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.markAnswered$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.markAnswered(idArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.shareItem$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as String
+            val answerIdArg = args[1] as String?
+            val sharedArg = args[2] as Boolean
+            val wrapped: List<Any?> = try {
+              api.shareItem(idArg, answerIdArg, sharedArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.closePoll$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.closePoll(idArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

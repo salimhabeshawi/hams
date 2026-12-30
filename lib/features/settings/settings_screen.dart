@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:flutter/material.dart';
+
+import '../../core/l10n/l10n.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../core/identity/name_generator.dart';
 import '../../core/persistence/app_preferences.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/expressive_widgets.dart';
+import '../../platform/engine.dart';
 
 import 'package:flutter/services.dart';
 
@@ -28,14 +32,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late bool haptics = widget.preferences.haptics;
   late bool keepScreenOn = widget.preferences.keepScreenOn;
   late bool noiseReduction = widget.preferences.noiseReduction;
+  late bool questionSound = widget.preferences.questionSound;
+  late bool questionVibration = widget.preferences.questionVibration;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Settings')),
+    appBar: AppBar(title: Text(context.l10n.settingsTitle)),
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: [
         Text(
-          'Appearance',
+          context.l10n.appearance,
           style: Theme.of(context).textTheme.headlineSmall
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
@@ -72,28 +78,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ConnectedChoice(
               value: AppThemeMode.light,
               groupValue: mode,
-              label: 'Light',
+              label: context.l10n.themeLight,
               onChanged: _setMode,
             ),
             const SizedBox(width: 8),
             ConnectedChoice(
               value: AppThemeMode.system,
               groupValue: mode,
-              label: 'System',
+              label: context.l10n.themeSystem,
               onChanged: _setMode,
             ),
             const SizedBox(width: 8),
             ConnectedChoice(
               value: AppThemeMode.dark,
               groupValue: mode,
-              label: 'Dark',
+              label: context.l10n.themeDark,
               onChanged: _setMode,
             ),
           ],
         ),
         SwitchListTile(
-          title: const Text('AMOLED black'),
-          subtitle: const Text('Use pure black surfaces in dark mode'),
+          title: Text(context.l10n.amoledTitle),
+          subtitle: Text(context.l10n.amoledBody),
           value: amoled && mode == AppThemeMode.dark,
           onChanged: mode == AppThemeMode.dark
               ? (v) async {
@@ -104,24 +110,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               : null,
         ),
         SwitchListTile(
-          title: const Text('Keep screen on during sessions'),
+          title: Text(context.l10n.keepScreenOn),
           value: keepScreenOn,
           onChanged: (v) async {
             await widget.preferences.setKeepScreenOn(v);
             setState(() => keepScreenOn = v);
-            await const MethodChannel('hams/settings')
-                .invokeMethod<void>('setKeepScreenOn', {'enabled': v});
           },
         ),
         const Divider(height: 32),
         Text(
-          'Audio',
+          context.l10n.audioSection,
           style: Theme.of(context).textTheme.headlineSmall
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
         SwitchListTile(
-          title: const Text('Noise reduction'),
-          subtitle: const Text('Natural voice reduction, enabled by default'),
+          title: Text(context.l10n.noiseReduction),
+          subtitle: Text(context.l10n.noiseReductionBody),
           value: noiseReduction,
           onChanged: (value) async {
             await widget.preferences.setNoiseReduction(value);
@@ -133,14 +137,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ),
         ListTile(
-          title: const Text('Diagnostics'),
-          subtitle: const Text('Session health and developer tools'),
+          title: Text(context.l10n.diagnosticsTitle),
+          subtitle: Text(context.l10n.diagnosticsSubtitle),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.push('/diagnostics'),
         ),
         const Divider(height: 32),
         Text(
-          'Device',
+          context.l10n.deviceSection,
           style: Theme.of(context).textTheme.headlineSmall
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
@@ -151,9 +155,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             size: 48,
           ),
           title: Text(name),
-          subtitle: const Text('Shown to nearby participants'),
+          subtitle: Text(context.l10n.deviceNameHint),
           trailing: IconButton(
-            tooltip: 'Rename',
+            tooltip: context.l10n.rename,
             icon: const Icon(Icons.edit),
             onPressed: _rename,
           ),
@@ -165,41 +169,81 @@ class _SettingsScreenState extends State<SettingsScreen> {
             setState(() => name = generated);
           },
           icon: const Icon(Icons.shuffle),
-          label: const Text('Surprise me'),
+          label: Text(context.l10n.surpriseMe),
         ),
         const Divider(height: 32),
         Text(
-          'Feedback',
+          context.l10n.feedbackSection,
           style: Theme.of(context).textTheme.headlineSmall
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
         SwitchListTile(
-          title: const Text('Haptics'),
+          title: Text(context.l10n.haptics),
           value: haptics,
           onChanged: (v) async {
             await widget.preferences.setHaptics(v);
             setState(() => haptics = v);
           },
         ),
-        const SwitchListTile(
-          title: Text('Sounds'),
-          value: true,
-          onChanged: null,
+        const Divider(height: 32),
+        Text(
+          context.l10n.questionsTitle,
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        SwitchListTile(
+          title: Text(context.l10n.questionSound),
+          subtitle: Text(context.l10n.questionSoundBody),
+          value: questionSound,
+          onChanged: (value) async {
+            await widget.preferences.setQuestionSound(value);
+            setState(() => questionSound = value);
+            await _applyQuestionAlerts();
+          },
+        ),
+        SwitchListTile(
+          title: Text(context.l10n.questionVibration),
+          value: questionVibration,
+          onChanged: (value) async {
+            await widget.preferences.setQuestionVibration(value);
+            setState(() => questionVibration = value);
+            await _applyQuestionAlerts();
+          },
         ),
         const Divider(height: 32),
-        const ListTile(
-          title: Text('Connection'),
-          subtitle: Text(
-            'Auto-accept and trusted listeners will be available when sessions are enabled.',
-          ),
+        Text(
+          context.l10n.trustedListeners,
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w800),
         ),
+        if (widget.preferences.trustedListeners.isEmpty)
+          ListTile(
+            title: Text(context.l10n.noTrustedTitle),
+            subtitle: Text(context.l10n.noTrustedBody),
+          )
+        else
+          for (final listener in widget.preferences.trustedListeners)
+            ListTile(
+              leading: AvatarBadge(
+                name: listener.name,
+                seed: listener.deviceId.hashCode,
+                size: 44,
+              ),
+              title: Text(listener.name),
+              trailing: IconButton(
+                tooltip: context.l10n.stopTrusting,
+                icon: const Icon(Icons.close),
+                onPressed: () => _untrust(listener),
+              ),
+            ),
+        const Divider(height: 32),
         ListTile(
-          title: const Text('About'),
+          title: Text(context.l10n.aboutTitle),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.push('/about'),
         ),
         ListTile(
-          title: const Text('Keep Hams running'),
+          title: Text(context.l10n.keepRunningTitle),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.push('/help'),
         ),
@@ -212,12 +256,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     widget.onThemeChanged();
   }
 
+  Future<void> _applyQuestionAlerts() async {
+    try {
+      await Engine().setQuestionAlerts(
+        sound: questionSound,
+        vibration: questionVibration,
+      );
+    } on PlatformException catch (error) {
+      debugPrint('Hams question alerts failed: ${error.code}');
+    }
+  }
+
+  Future<void> _untrust(TrustedListener listener) async {
+    await widget.preferences.untrustListener(listener.deviceId);
+    if (mounted) setState(() {});
+    try {
+      await Engine().setTrusted(listener.deviceId, false);
+    } on PlatformException catch (error) {
+      debugPrint('Hams untrust failed: ${error.code}');
+    }
+  }
+
   Future<void> _rename() async {
     final controller = TextEditingController(text: name);
     final result = await showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Rename device'),
+        title: Text(context.l10n.renameDevice),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -226,11 +291,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Save'),
+            child: Text(context.l10n.save),
           ),
         ],
       ),
@@ -239,7 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final error = NameValidator.validate(result);
     if (error != null && mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+          .showSnackBar(SnackBar(content: Text(error.message(context))));
       return;
     }
     await widget.preferences.setDeviceName(result);

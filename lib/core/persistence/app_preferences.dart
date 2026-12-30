@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../theme/app_theme.dart';
 import '../identity/name_generator.dart';
+
+/// A listener the speaker chose to always allow.
+class TrustedListener {
+  const TrustedListener({required this.deviceId, required this.name});
+  final String deviceId;
+  final String name;
+}
 
 class AppPreferences {
   AppPreferences(this._prefs);
@@ -48,6 +57,58 @@ class AppPreferences {
   bool get noiseReduction => _prefs.getBool('noiseReduction') ?? false;
   Future<void> setNoiseReduction(bool value) async =>
       _prefs.setBool('noiseReduction', value);
+  bool get questionSound => _prefs.getBool('questionSound') ?? true;
+  Future<void> setQuestionSound(bool value) async =>
+      _prefs.setBool('questionSound', value);
+  bool get questionVibration => _prefs.getBool('questionVibration') ?? true;
+  Future<void> setQuestionVibration(bool value) async =>
+      _prefs.setBool('questionVibration', value);
+
+  /// The listener was already asked whether replies may notify.
+  bool get replyNotificationsAsked =>
+      _prefs.getBool('replyNotificationsAsked') ?? false;
+  Future<void> setReplyNotificationsAsked() async =>
+      _prefs.setBool('replyNotificationsAsked', true);
+  double get boost => (_prefs.getDouble('boost') ?? 2).clamp(1, 4).toDouble();
+  Future<void> setBoost(double value) async => _prefs.setDouble('boost', value);
+
+  List<TrustedListener> get trustedListeners {
+    final result = <TrustedListener>[];
+    for (final entry
+        in _prefs.getStringList('trustedListeners') ?? <String>[]) {
+      try {
+        final value = jsonDecode(entry);
+        if (value case {
+          'deviceId': final String deviceId,
+          'name': final String name,
+        }) {
+          result.add(TrustedListener(deviceId: deviceId, name: name));
+        }
+      } on FormatException {
+        continue;
+      }
+    }
+    return result;
+  }
+
+  Future<void> trustListener(String deviceId, String name) => _saveTrusted([
+    ...trustedListeners.where((item) => item.deviceId != deviceId),
+    TrustedListener(deviceId: deviceId, name: name),
+  ]);
+
+  Future<void> untrustListener(String deviceId) => _saveTrusted(
+    trustedListeners.where((item) => item.deviceId != deviceId).toList(),
+  );
+
+  Future<void> _saveTrusted(List<TrustedListener> values) =>
+      _prefs.setStringList('trustedListeners', [
+        for (final item in values)
+          jsonEncode(<String, String>{
+            'deviceId': item.deviceId,
+            'name': item.name,
+          }),
+      ]);
+
   bool get onboardingDone => _prefs.getBool('onboardingDone') ?? false;
   Future<void> setOnboardingDone() async =>
       _prefs.setBool('onboardingDone', true);

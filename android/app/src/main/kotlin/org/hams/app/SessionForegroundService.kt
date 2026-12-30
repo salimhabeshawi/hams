@@ -26,7 +26,6 @@ private const val ACTION_DISCONNECT = "org.hams.app.action.DISCONNECT"
 
 abstract class SessionForegroundService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
-    private var multicastLock: WifiManager.MulticastLock? = null
     private var wakeLock: android.os.PowerManager.WakeLock? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var audioManager: AudioManager? = null
@@ -78,12 +77,15 @@ abstract class SessionForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (confirmStarted(javaClass)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         try {
             when (intent?.action) {
                 ACTION_MUTE -> {
-                    ServiceSessionState.muted = !ServiceSessionState.muted
-                    SessionRuntimeHolder.mute?.invoke(ServiceSessionState.muted)
-                    ensureForeground()
+                    val muted = SessionRuntimeHolder.isMuted?.invoke() == true
+                    SessionRuntimeHolder.mute?.invoke(!muted)
                 }
                 ACTION_END, ACTION_DISCONNECT -> stopSession()
             }
@@ -126,36 +128,16 @@ abstract class SessionForegroundService : Service() {
         }
     }
 
-    fun enableMulticastLock() {
-        if (multicastLock == null) {
-            try {
-                multicastLock = applicationContext.getSystemService(WifiManager::class.java)
-                    ?.createMulticastLock("hams:discovery")
-                    ?.apply { setReferenceCounted(false); acquire() }
-            } catch (error: Throwable) {
-                HamsLog.warn("service", "multicastLock failed: ${error.javaClass.simpleName}")
-            }
-        }
-    }
-
     private fun requestAudioFocus() {
         val manager = audioManager ?: return
         val listener = AudioManager.OnAudioFocusChangeListener { change ->
-            when {
-                change == AudioManager.AUDIOFOCUS_LOSS ||
-                    change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    ServiceSessionState.pausedForFocus = true
-                    ServiceSessionState.muted = true
-                    SessionRuntimeHolder.mute?.invoke(true)
-                }
-                change == AudioManager.AUDIOFOCUS_GAIN &&
-                    ServiceSessionState.pausedForFocus -> {
-                    ServiceSessionState.pausedForFocus = false
-                    ServiceSessionState.muted = false
-                    SessionRuntimeHolder.mute?.invoke(false)
-                }
+            when (change) {
+                AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ->
+                    SessionRuntimeHolder.onInterrupted?.invoke(true)
+                AudioManager.AUDIOFOCUS_GAIN -> SessionRuntimeHolder.onInterrupted?.invoke(false)
             }
         }
+        abandonAudioFocus()
         focusListener = listener
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             audioFocusRequest = AudioFocusRequest.Builder(
@@ -188,7 +170,7 @@ abstract class SessionForegroundService : Service() {
             .setContentIntent(open)
             .setSilent(true)
         if (isSpeaker) {
-            builder.addAction(action(ACTION_MUTE, if (ServiceSessionState.muted) "Unmute" else "Mute"))
+            builder.addAction(action(ACTION_MUTE, if (SessionRuntimeHolder.isMuted?.invoke() == true) "Unmute" else "Mute"))
                 .addAction(action(ACTION_END, "End"))
         } else {
             builder.addAction(action(ACTION_DISCONNECT, "Disconnect"))
@@ -220,7 +202,6 @@ abstract class SessionForegroundService : Service() {
 
     private fun stopSession() {
         SessionRuntimeHolder.stop?.invoke()
-        ServiceSessionState.clear()
         if (foregroundStarted) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             foregroundStarted = false
@@ -230,27 +211,59 @@ abstract class SessionForegroundService : Service() {
 
     override fun onDestroy() {
         if (activeService === this) activeService = null
-        HamsLog.close("service") { multicastLock?.let { if (it.isHeld) it.release() } }
         HamsLog.close("service") { wifiLock?.let { if (it.isHeld) it.release() } }
         HamsLog.close("service") { wakeLock?.let { if (it.isHeld) it.release() } }
-        HamsLog.close("service") {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
-            } else {
-                @Suppress("DEPRECATION")
-                focusListener?.let { audioManager?.abandonAudioFocus(it) }
-            }
-        }
+        abandonAudioFocus()
         super.onDestroy()
+    }
+
+    private fun abandonAudioFocus() = HamsLog.close("service") {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            focusListener?.let { audioManager?.abandonAudioFocus(it) }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
         const val NOTIFICATION_ID = 41711
-        private var activeService: SessionForegroundService? = null
-        fun enableMulticast() { activeService?.enableMulticastLock() }
+        @Volatile private var activeService: SessionForegroundService? = null
+        /** Services Android has been asked to start; true once a stop was requested. */
+        private val starting = HashMap<Class<*>, Boolean>()
+
+        fun requestFocus() { activeService?.requestAudioFocus() }
+
+        fun refreshNotification() {
+            val service = activeService ?: return
+            HamsLog.close("service") {
+                service.getSystemService(NotificationManager::class.java)
+                    ?.notify(NOTIFICATION_ID, service.notification())
+            }
+        }
+
+        /**
+         * Android kills the app if a foreground service is stopped before it has
+         * shown its notification, so an early stop is left to the service itself.
+         */
+        fun stop(context: Context, service: Class<out SessionForegroundService>) {
+            synchronized(starting) {
+                if (service in starting) {
+                    starting[service] = true
+                    return
+                }
+            }
+            context.stopService(Intent(context, service))
+        }
+
+        /** Returns true when the session ended before the service was up. */
+        private fun confirmStarted(service: Class<*>): Boolean =
+            synchronized(starting) { starting.remove(service) } == true
+
         fun start(context: Context, service: Class<out SessionForegroundService>): Boolean = try {
+            synchronized(starting) { starting[service] = false }
             val intent = Intent(context, service)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -259,20 +272,17 @@ abstract class SessionForegroundService : Service() {
             }
             true
         } catch (error: Throwable) {
+            synchronized(starting) { starting.remove(service) }
             HamsLog.error("service", "service start failed: ${error.javaClass.simpleName}")
             false
         }
     }
 }
 
-object ServiceSessionState {
-    @Volatile var muted = false
-    @Volatile var pausedForFocus = false
-    fun clear() { muted = false; pausedForFocus = false }
-}
-
 object SessionRuntimeHolder {
     var stop: (() -> Unit)? = null
     var mute: ((Boolean) -> Unit)? = null
+    var isMuted: (() -> Boolean)? = null
+    var onInterrupted: ((Boolean) -> Unit)? = null
     var onServiceFailed: ((String) -> Unit)? = null
 }

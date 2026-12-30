@@ -72,16 +72,26 @@ Java_org_hams_app_NativeAudio_nativeStartPlayback(JNIEnv*, jobject, jint device_
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_org_hams_app_NativeAudio_nativePushEncoded(JNIEnv* env, jobject, jbyteArray data) {
-    if (data == nullptr) return JNI_FALSE;
+Java_org_hams_app_NativeAudio_nativePushEncoded(JNIEnv* env, jobject, jbyteArray data, jint kind) {
+    if (data == nullptr || kind < 0 || kind > 2) return JNI_FALSE;
     const jsize size = env->GetArrayLength(data);
-    if (size <= 0) return JNI_FALSE;
-    jbyte* bytes = env->GetByteArrayElements(data, nullptr);
-    if (bytes == nullptr) return JNI_FALSE;
-    const bool ok = engine.pushEncoded(reinterpret_cast<const uint8_t*>(bytes),
-                                       static_cast<uint32_t>(size));
-    env->ReleaseByteArrayElements(data, bytes, JNI_ABORT);
-    return ok ? JNI_TRUE : JNI_FALSE;
+    std::array<uint8_t, hams::FrameRing::kMaxFrame> buffer{};
+    if (size > static_cast<jsize>(buffer.size())) return JNI_FALSE;
+    env->GetByteArrayRegion(data, 0, size, reinterpret_cast<jbyte*>(buffer.data()));
+    return engine.pushEncoded(buffer.data(), static_cast<uint32_t>(size),
+                              static_cast<hams::FrameKind>(kind))
+        ? JNI_TRUE
+        : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_org_hams_app_NativeAudio_nativePlaybackBufferedMs(JNIEnv*, jobject) {
+    return engine.playbackBufferedMs();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_hams_app_NativeAudio_nativePlaybackLost(JNIEnv*, jobject) {
+    return engine.playbackLost() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL

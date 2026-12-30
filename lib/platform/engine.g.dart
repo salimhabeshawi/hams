@@ -253,6 +253,7 @@ class ListenerInfo {
     this.name,
     this.state,
     this.headphones,
+    this.questionsStopped,
   });
 
   String? deviceId;
@@ -263,12 +264,15 @@ class ListenerInfo {
 
   bool? headphones;
 
+  bool? questionsStopped;
+
   List<Object?> _toList() {
     return <Object?>[
       deviceId,
       name,
       state,
       headphones,
+      questionsStopped,
     ];
   }
 
@@ -282,6 +286,7 @@ class ListenerInfo {
       name: result[1] as String?,
       state: result[2] as String?,
       headphones: result[3] as bool?,
+      questionsStopped: result[4] as bool?,
     );
   }
 
@@ -294,7 +299,7 @@ class ListenerInfo {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(deviceId, other.deviceId) && _deepEquals(name, other.name) && _deepEquals(state, other.state) && _deepEquals(headphones, other.headphones);
+    return _deepEquals(deviceId, other.deviceId) && _deepEquals(name, other.name) && _deepEquals(state, other.state) && _deepEquals(headphones, other.headphones) && _deepEquals(questionsStopped, other.questionsStopped);
   }
 
   @override
@@ -303,7 +308,7 @@ class ListenerInfo {
 
   @override
   String toString() {
-    return 'ListenerInfo(deviceId: $deviceId, name: $name, state: $state, headphones: $headphones)';
+    return 'ListenerInfo(deviceId: $deviceId, name: $name, state: $state, headphones: $headphones, questionsStopped: $questionsStopped)';
   }
 }
 
@@ -319,8 +324,12 @@ class EngineSnapshot {
     this.headphonesConnected,
     this.level,
     this.reason,
+    this.muted,
+    this.elapsedSeconds,
     this.pendingRequests,
     this.listeners,
+    this.chatRevision,
+    this.chatUnread,
   });
 
   String? state;
@@ -343,9 +352,17 @@ class EngineSnapshot {
 
   String? reason;
 
+  bool? muted;
+
+  int? elapsedSeconds;
+
   List<RequestInfo>? pendingRequests;
 
   List<ListenerInfo>? listeners;
+
+  int? chatRevision;
+
+  int? chatUnread;
 
   List<Object?> _toList() {
     return <Object?>[
@@ -359,8 +376,12 @@ class EngineSnapshot {
       headphonesConnected,
       level,
       reason,
+      muted,
+      elapsedSeconds,
       pendingRequests,
       listeners,
+      chatRevision,
+      chatUnread,
     ];
   }
 
@@ -380,8 +401,12 @@ class EngineSnapshot {
       headphonesConnected: result[7] as bool?,
       level: result[8] as double?,
       reason: result[9] as String?,
-      pendingRequests: (result[10] as List<Object?>?)?.cast<RequestInfo>(),
-      listeners: (result[11] as List<Object?>?)?.cast<ListenerInfo>(),
+      muted: result[10] as bool?,
+      elapsedSeconds: result[11] as int?,
+      pendingRequests: (result[12] as List<Object?>?)?.cast<RequestInfo>(),
+      listeners: (result[13] as List<Object?>?)?.cast<ListenerInfo>(),
+      chatRevision: result[14] as int?,
+      chatUnread: result[15] as int?,
     );
   }
 
@@ -394,7 +419,7 @@ class EngineSnapshot {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(state, other.state) && _deepEquals(sessionId, other.sessionId) && _deepEquals(title, other.title) && _deepEquals(speakerName, other.speakerName) && _deepEquals(listenerCount, other.listenerCount) && _deepEquals(maxListeners, other.maxListeners) && _deepEquals(networkReady, other.networkReady) && _deepEquals(headphonesConnected, other.headphonesConnected) && _deepEquals(level, other.level) && _deepEquals(reason, other.reason) && _deepEquals(pendingRequests, other.pendingRequests) && _deepEquals(listeners, other.listeners);
+    return _deepEquals(state, other.state) && _deepEquals(sessionId, other.sessionId) && _deepEquals(title, other.title) && _deepEquals(speakerName, other.speakerName) && _deepEquals(listenerCount, other.listenerCount) && _deepEquals(maxListeners, other.maxListeners) && _deepEquals(networkReady, other.networkReady) && _deepEquals(headphonesConnected, other.headphonesConnected) && _deepEquals(level, other.level) && _deepEquals(reason, other.reason) && _deepEquals(muted, other.muted) && _deepEquals(elapsedSeconds, other.elapsedSeconds) && _deepEquals(pendingRequests, other.pendingRequests) && _deepEquals(listeners, other.listeners) && _deepEquals(chatRevision, other.chatRevision) && _deepEquals(chatUnread, other.chatUnread);
   }
 
   @override
@@ -403,7 +428,275 @@ class EngineSnapshot {
 
   @override
   String toString() {
-    return 'EngineSnapshot(state: $state, sessionId: $sessionId, title: $title, speakerName: $speakerName, listenerCount: $listenerCount, maxListeners: $maxListeners, networkReady: $networkReady, headphonesConnected: $headphonesConnected, level: $level, reason: $reason, pendingRequests: $pendingRequests, listeners: $listeners)';
+    return 'EngineSnapshot(state: $state, sessionId: $sessionId, title: $title, speakerName: $speakerName, listenerCount: $listenerCount, maxListeners: $maxListeners, networkReady: $networkReady, headphonesConnected: $headphonesConnected, level: $level, reason: $reason, muted: $muted, elapsedSeconds: $elapsedSeconds, pendingRequests: $pendingRequests, listeners: $listeners, chatRevision: $chatRevision, chatUnread: $chatUnread)';
+  }
+}
+
+/// An answer to a question the speaker asked everyone.
+class ChatAnswer {
+  ChatAnswer({
+    this.id,
+    this.name,
+    this.deviceId,
+    this.text,
+    this.choice,
+    this.shared,
+  });
+
+  String? id;
+
+  String? name;
+
+  String? deviceId;
+
+  String? text;
+
+  int? choice;
+
+  bool? shared;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      id,
+      name,
+      deviceId,
+      text,
+      choice,
+      shared,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static ChatAnswer decode(Object result) {
+    result as List<Object?>;
+    return ChatAnswer(
+      id: result[0] as String?,
+      name: result[1] as String?,
+      deviceId: result[2] as String?,
+      text: result[3] as String?,
+      choice: result[4] as int?,
+      shared: result[5] as bool?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! ChatAnswer || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(id, other.id) && _deepEquals(name, other.name) && _deepEquals(deviceId, other.deviceId) && _deepEquals(text, other.text) && _deepEquals(choice, other.choice) && _deepEquals(shared, other.shared);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'ChatAnswer(id: $id, name: $name, deviceId: $deviceId, text: $text, choice: $choice, shared: $shared)';
+  }
+}
+
+/// One question, message or question to everyone. Fields that a role may not
+/// see are null.
+class ChatItem {
+  ChatItem({
+    this.id,
+    this.kind,
+    this.text,
+    this.name,
+    this.deviceId,
+    this.state,
+    this.reply,
+    this.shared,
+    this.mine,
+    this.stopped,
+    this.problem,
+    this.choices,
+    this.totals,
+    this.answers,
+    this.done,
+    this.myText,
+    this.myChoice,
+    this.sharedAnswer,
+  });
+
+  String? id;
+
+  String? kind;
+
+  String? text;
+
+  String? name;
+
+  String? deviceId;
+
+  String? state;
+
+  String? reply;
+
+  bool? shared;
+
+  bool? mine;
+
+  bool? stopped;
+
+  String? problem;
+
+  List<String>? choices;
+
+  List<int>? totals;
+
+  List<ChatAnswer>? answers;
+
+  bool? done;
+
+  String? myText;
+
+  int? myChoice;
+
+  String? sharedAnswer;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      id,
+      kind,
+      text,
+      name,
+      deviceId,
+      state,
+      reply,
+      shared,
+      mine,
+      stopped,
+      problem,
+      choices,
+      totals,
+      answers,
+      done,
+      myText,
+      myChoice,
+      sharedAnswer,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static ChatItem decode(Object result) {
+    result as List<Object?>;
+    return ChatItem(
+      id: result[0] as String?,
+      kind: result[1] as String?,
+      text: result[2] as String?,
+      name: result[3] as String?,
+      deviceId: result[4] as String?,
+      state: result[5] as String?,
+      reply: result[6] as String?,
+      shared: result[7] as bool?,
+      mine: result[8] as bool?,
+      stopped: result[9] as bool?,
+      problem: result[10] as String?,
+      choices: (result[11] as List<Object?>?)?.cast<String>(),
+      totals: (result[12] as List<Object?>?)?.cast<int>(),
+      answers: (result[13] as List<Object?>?)?.cast<ChatAnswer>(),
+      done: result[14] as bool?,
+      myText: result[15] as String?,
+      myChoice: result[16] as int?,
+      sharedAnswer: result[17] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! ChatItem || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(id, other.id) && _deepEquals(kind, other.kind) && _deepEquals(text, other.text) && _deepEquals(name, other.name) && _deepEquals(deviceId, other.deviceId) && _deepEquals(state, other.state) && _deepEquals(reply, other.reply) && _deepEquals(shared, other.shared) && _deepEquals(mine, other.mine) && _deepEquals(stopped, other.stopped) && _deepEquals(problem, other.problem) && _deepEquals(choices, other.choices) && _deepEquals(totals, other.totals) && _deepEquals(answers, other.answers) && _deepEquals(done, other.done) && _deepEquals(myText, other.myText) && _deepEquals(myChoice, other.myChoice) && _deepEquals(sharedAnswer, other.sharedAnswer);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'ChatItem(id: $id, kind: $kind, text: $text, name: $name, deviceId: $deviceId, state: $state, reply: $reply, shared: $shared, mine: $mine, stopped: $stopped, problem: $problem, choices: $choices, totals: $totals, answers: $answers, done: $done, myText: $myText, myChoice: $myChoice, sharedAnswer: $sharedAnswer)';
+  }
+}
+
+class ChatState {
+  ChatState({
+    this.revision,
+    this.online,
+    this.enabled,
+    this.canAsk,
+    this.items,
+  });
+
+  int? revision;
+
+  bool? online;
+
+  bool? enabled;
+
+  bool? canAsk;
+
+  List<ChatItem>? items;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      revision,
+      online,
+      enabled,
+      canAsk,
+      items,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static ChatState decode(Object result) {
+    result as List<Object?>;
+    return ChatState(
+      revision: result[0] as int?,
+      online: result[1] as bool?,
+      enabled: result[2] as bool?,
+      canAsk: result[3] as bool?,
+      items: (result[4] as List<Object?>?)?.cast<ChatItem>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! ChatState || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(revision, other.revision) && _deepEquals(online, other.online) && _deepEquals(enabled, other.enabled) && _deepEquals(canAsk, other.canAsk) && _deepEquals(items, other.items);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'ChatState(revision: $revision, online: $online, enabled: $enabled, canAsk: $canAsk, items: $items)';
   }
 }
 
@@ -575,11 +868,20 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is EngineSnapshot) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    }    else if (value is NetworkStatus) {
+    }    else if (value is ChatAnswer) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeakerAnnouncement) {
+    }    else if (value is ChatItem) {
       buffer.putUint8(135);
+      writeValue(buffer, value.encode());
+    }    else if (value is ChatState) {
+      buffer.putUint8(136);
+      writeValue(buffer, value.encode());
+    }    else if (value is NetworkStatus) {
+      buffer.putUint8(137);
+      writeValue(buffer, value.encode());
+    }    else if (value is SpeakerAnnouncement) {
+      buffer.putUint8(138);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -600,8 +902,14 @@ class _PigeonCodec extends StandardMessageCodec {
       case 133:
         return EngineSnapshot.decode(readValue(buffer)!);
       case 134:
-        return NetworkStatus.decode(readValue(buffer)!);
+        return ChatAnswer.decode(readValue(buffer)!);
       case 135:
+        return ChatItem.decode(readValue(buffer)!);
+      case 136:
+        return ChatState.decode(readValue(buffer)!);
+      case 137:
+        return NetworkStatus.decode(readValue(buffer)!);
+      case 138:
         return SpeakerAnnouncement.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -614,8 +922,8 @@ class EngineApi {
   /// available for dependency injection. If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
   EngineApi({
-      BinaryMessenger? binaryMessenger,
-      String messageChannelSuffix = '',
+      BinaryMessenger? binaryMessenger, 
+      String messageChannelSuffix = '', 
       })
       : pigeonVar_binaryMessenger = binaryMessenger,
         pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
@@ -702,14 +1010,14 @@ class EngineApi {
     return pigeonVar_replyValue! as EngineSnapshot;
   }
 
-  Future<void> startSpeaker(String deviceId, String name, String? title, String? pin, bool autoAccept) async {
+  Future<void> startSpeaker(String deviceId, String name, String? title, String? pin, bool autoAccept, List<String> trustedDeviceIds, bool questionsEnabled) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.startSpeaker$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[deviceId, name, title, pin, autoAccept]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[deviceId, name, title, pin, autoAccept, trustedDeviceIds, questionsEnabled]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(
@@ -847,6 +1155,42 @@ class EngineApi {
     ;
   }
 
+  Future<void> setTrusted(String deviceId, bool trusted) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.setTrusted$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[deviceId, trusted]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> resumeAudio() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.resumeAudio$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
   Future<void> setMuted(bool muted) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.setMuted$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -873,6 +1217,265 @@ class EngineApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[boost]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<ChatState> chat() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.chat$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as ChatState;
+  }
+
+  Future<void> setChatOpen(bool open) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.setChatOpen$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[open]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> setQuestionAlerts(bool sound, bool vibration) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.setQuestionAlerts$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[sound, vibration]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> setQuestionsEnabled(bool enabled) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.setQuestionsEnabled$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[enabled]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> setQuestionsStopped(String deviceId, bool stopped) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.setQuestionsStopped$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[deviceId, stopped]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<String?> askQuestion(String text) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.askQuestion$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[text]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<String?> withdrawQuestion(String id) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.withdrawQuestion$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<String?> answerPoll(String id, String? text, int? choice) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.answerPoll$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id, text, choice]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<String?> replyToQuestion(String id, String text) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.replyToQuestion$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id, text]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<String?> messageEveryone(String text) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.messageEveryone$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[text]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<String?> askEveryone(String text, List<String> choices) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.askEveryone$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[text, choices]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<void> markAnswered(String id) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.markAnswered$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> shareItem(String id, String? answerId, bool shared) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.shareItem$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id, answerId, shared]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> closePoll(String id) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.hams.EngineApi.closePoll$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(

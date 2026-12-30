@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:flutter/material.dart';
+
+import '../../core/l10n/l10n.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../core/identity/name_generator.dart';
@@ -17,31 +20,38 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final controller = PageController();
   var page = 0;
   late String name = widget.preferences.deviceName;
-  final pages = const <(String, String, IconData)>[
+  static const _pageCount = 5;
+
+  List<(String, String, IconData)> _pages(BuildContext context) => [
     (
-      'Welcome to Hams',
-      'Clear voice communication that works offline.',
+      context.l10n.onboardingWelcomeTitle,
+      context.l10n.onboardingWelcomeBody,
       Icons.waves,
     ),
     (
-      'Headphones matter',
-      'Listeners always use headphones to protect privacy and comfort.',
+      context.l10n.onboardingHeadphonesTitle,
+      context.l10n.onboardingHeadphonesBody,
       Icons.headphones,
     ),
     (
-      'Connect locally',
-      'Join the speaker’s hotspot. Hams does not need the internet.',
+      context.l10n.onboardingConnectTitle,
+      context.l10n.onboardingConnectBody,
       Icons.wifi,
     ),
-    ('Your device name', 'Choose a friendly name others can see.', Icons.badge),
     (
-      'Ready when you are',
-      'Pick a role and start a session.',
+      context.l10n.onboardingNameTitle,
+      context.l10n.onboardingNameBody,
+      Icons.badge,
+    ),
+    (
+      context.l10n.onboardingReadyTitle,
+      context.l10n.onboardingReadyBody,
       Icons.celebration,
     ),
   ];
   @override
   Widget build(BuildContext context) {
+    final pages = _pages(context);
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -52,14 +62,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: page == 3 ? null : () => _finish(),
-                  child: const Text('Skip'),
+                  child: Text(context.l10n.skip),
                 ),
               ),
               Expanded(
                 child: PageView.builder(
                   controller: controller,
                   onPageChanged: (value) => setState(() => page = value),
-                  itemCount: pages.length,
+                  itemCount: _pageCount,
                   itemBuilder: (_, index) => _OnboardingPage(
                     data: pages[index],
                     name: name,
@@ -70,7 +80,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(
-                  pages.length,
+                  _pageCount,
                   (i) => AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     margin: const EdgeInsets.all(4),
@@ -87,14 +97,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               const SizedBox(height: 20),
               MorphingButton(
-                onPressed: page == pages.length - 1
+                onPressed: page == _pageCount - 1
                     ? _finish
                     : () => controller.nextPage(
                         duration: const Duration(milliseconds: 300),
                         curve: Curves.easeOut,
                       ),
                 child: Text(
-                  page == pages.length - 1 ? 'Get started' : 'Continue',
+                  page == _pageCount - 1
+                      ? context.l10n.getStarted
+                      : context.l10n.continueAction,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
@@ -110,7 +122,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (error != null) {
       if (page == 3) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error)));
+            .showSnackBar(SnackBar(content: Text(error.message(context))));
       }
       return;
     }
@@ -185,11 +197,11 @@ class _OnboardingPageState extends State<_OnboardingPage> {
               controller: controller,
               onChanged: widget.onName,
               maxLength: 24,
-              decoration: const InputDecoration(labelText: 'Device name'),
+              decoration: InputDecoration(labelText: context.l10n.deviceName),
             ),
             TextButton(
               onPressed: () => widget.onName(NameGenerator().generate()),
-              child: const Text('Surprise me'),
+              child: Text(context.l10n.surpriseMe),
             ),
           ],
         ],
