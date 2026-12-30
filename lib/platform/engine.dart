@@ -33,21 +33,21 @@ class Engine {
 
   Future<EngineSnapshot> snapshot() => _api.snapshot();
 
-  Future<void> openHotspotSettings() => const MethodChannel(
-    'hams/settings',
-  ).invokeMethod<void>('openHotspotSettings');
+  Future<void> openHotspotSettings() =>
+      const MethodChannel('hams/settings')
+          .invokeMethod<void>('openHotspotSettings');
 
   Future<void> openWifiSettings() =>
-      const MethodChannel('hams/settings').invokeMethod<void>('openWifiSettings');
+      const MethodChannel('hams/settings')
+          .invokeMethod<void>('openWifiSettings');
 
   Future<void> openAppSettings() =>
-      const MethodChannel('hams/settings').invokeMethod<void>('openAppSettings');
+      const MethodChannel('hams/settings')
+          .invokeMethod<void>('openAppSettings');
 
   Future<void> openExternalUrl(String url) =>
-      const MethodChannel('hams/settings').invokeMethod<void>(
-        'openExternalUrl',
-        <String, Object>{'url': url},
-      );
+      const MethodChannel('hams/settings')
+          .invokeMethod<void>('openExternalUrl', <String, Object>{'url': url});
 
   Future<void> startSpeaker({
     required String deviceId,
@@ -55,7 +55,15 @@ class Engine {
     String? title,
     String? pin,
     required bool autoAccept,
-  }) => _api.startSpeaker(deviceId, name, title, pin, autoAccept);
+    List<String> trustedDeviceIds = const <String>[],
+  }) => _api.startSpeaker(
+    deviceId,
+    name,
+    title,
+    pin,
+    autoAccept,
+    trustedDeviceIds,
+  );
 
   Future<void> stopSession() => _api.stopSession();
   Future<void> discover() => _api.discover();
@@ -77,6 +85,11 @@ class Engine {
   ) => _api.respondToRequest(deviceId, accept, alwaysAllow);
   Future<void> removeListener(String deviceId, bool block) =>
       _api.removeListener(deviceId, block);
+  Future<void> setTrusted(String deviceId, bool trusted) =>
+      _api.setTrusted(deviceId, trusted);
+
+  /// Takes the audio output back after another app claimed it.
+  Future<void> resumeAudio() => _api.resumeAudio();
   Future<void> setMuted(bool muted) => _api.setMuted(muted);
   Future<void> setBoost(double boost) => _api.setBoost(boost);
 
@@ -95,9 +108,7 @@ class Engine {
     return result is Map ? result.cast<Object?, Object?>() : null;
   }
 
-  Future<void> setDeveloperTest({required bool loopback, required bool tone}) =>
-      const MethodChannel('hams/diagnostics').invokeMethod<void>(
-        'setDeveloperTest',
-        <String, Object>{'loopback': loopback, 'tone': tone},
-      );
+  Future<void> setKeepScreenOn(bool enabled) => const MethodChannel(
+    'hams/settings',
+  ).invokeMethod<void>('setKeepScreenOn', <String, Object>{'enabled': enabled});
 }

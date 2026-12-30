@@ -46,7 +46,7 @@ void main() {
     expect(find.text('Every voice, heard clearly.'), findsOneWidget);
     expect(find.text('Version 1.0.0 (build 1)'), findsOneWidget);
     expect(find.text('GPL-3.0-or-later'), findsOneWidget);
-    expect(find.text('@salimhaeshawi'), findsOneWidget);
+    expect(find.text('@salimhabeshawi'), findsOneWidget);
     expect(methodCalls, isEmpty);
 
     final source = find.text('github.com/salimhabeshawi/Hams');
@@ -54,7 +54,7 @@ void main() {
     await tester.tap(source);
     await tester.pump();
 
-    final support = find.text('@salimhaeshawi');
+    final support = find.text('@salimhabeshawi');
     await tester.ensureVisible(support);
     await tester.tap(support);
     await tester.pump();

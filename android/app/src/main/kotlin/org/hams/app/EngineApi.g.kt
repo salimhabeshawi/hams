@@ -376,6 +376,8 @@ data class EngineSnapshot (
   val headphonesConnected: Boolean? = null,
   val level: Double? = null,
   val reason: String? = null,
+  val muted: Boolean? = null,
+  val elapsedSeconds: Long? = null,
   val pendingRequests: List<RequestInfo>? = null,
   val listeners: List<ListenerInfo>? = null
 )
@@ -392,9 +394,11 @@ data class EngineSnapshot (
       val headphonesConnected = pigeonVar_list[7] as Boolean?
       val level = pigeonVar_list[8] as Double?
       val reason = pigeonVar_list[9] as String?
-      val pendingRequests = pigeonVar_list[10] as List<RequestInfo>?
-      val listeners = pigeonVar_list[11] as List<ListenerInfo>?
-      return EngineSnapshot(state, sessionId, title, speakerName, listenerCount, maxListeners, networkReady, headphonesConnected, level, reason, pendingRequests, listeners)
+      val muted = pigeonVar_list[10] as Boolean?
+      val elapsedSeconds = pigeonVar_list[11] as Long?
+      val pendingRequests = pigeonVar_list[12] as List<RequestInfo>?
+      val listeners = pigeonVar_list[13] as List<ListenerInfo>?
+      return EngineSnapshot(state, sessionId, title, speakerName, listenerCount, maxListeners, networkReady, headphonesConnected, level, reason, muted, elapsedSeconds, pendingRequests, listeners)
     }
   }
   fun toList(): List<Any?> {
@@ -409,6 +413,8 @@ data class EngineSnapshot (
       headphonesConnected,
       level,
       reason,
+      muted,
+      elapsedSeconds,
       pendingRequests,
       listeners,
     )
@@ -421,7 +427,7 @@ data class EngineSnapshot (
       return true
     }
     val other = other as EngineSnapshot
-    return EngineApiPigeonUtils.deepEquals(this.state, other.state) && EngineApiPigeonUtils.deepEquals(this.sessionId, other.sessionId) && EngineApiPigeonUtils.deepEquals(this.title, other.title) && EngineApiPigeonUtils.deepEquals(this.speakerName, other.speakerName) && EngineApiPigeonUtils.deepEquals(this.listenerCount, other.listenerCount) && EngineApiPigeonUtils.deepEquals(this.maxListeners, other.maxListeners) && EngineApiPigeonUtils.deepEquals(this.networkReady, other.networkReady) && EngineApiPigeonUtils.deepEquals(this.headphonesConnected, other.headphonesConnected) && EngineApiPigeonUtils.deepEquals(this.level, other.level) && EngineApiPigeonUtils.deepEquals(this.reason, other.reason) && EngineApiPigeonUtils.deepEquals(this.pendingRequests, other.pendingRequests) && EngineApiPigeonUtils.deepEquals(this.listeners, other.listeners)
+    return EngineApiPigeonUtils.deepEquals(this.state, other.state) && EngineApiPigeonUtils.deepEquals(this.sessionId, other.sessionId) && EngineApiPigeonUtils.deepEquals(this.title, other.title) && EngineApiPigeonUtils.deepEquals(this.speakerName, other.speakerName) && EngineApiPigeonUtils.deepEquals(this.listenerCount, other.listenerCount) && EngineApiPigeonUtils.deepEquals(this.maxListeners, other.maxListeners) && EngineApiPigeonUtils.deepEquals(this.networkReady, other.networkReady) && EngineApiPigeonUtils.deepEquals(this.headphonesConnected, other.headphonesConnected) && EngineApiPigeonUtils.deepEquals(this.level, other.level) && EngineApiPigeonUtils.deepEquals(this.reason, other.reason) && EngineApiPigeonUtils.deepEquals(this.muted, other.muted) && EngineApiPigeonUtils.deepEquals(this.elapsedSeconds, other.elapsedSeconds) && EngineApiPigeonUtils.deepEquals(this.pendingRequests, other.pendingRequests) && EngineApiPigeonUtils.deepEquals(this.listeners, other.listeners)
   }
 
   override fun hashCode(): Int {
@@ -436,12 +442,14 @@ data class EngineSnapshot (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.headphonesConnected)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.level)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.reason)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.muted)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.elapsedSeconds)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.pendingRequests)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.listeners)
     return result
   }
   override fun toString(): String {
-    return "EngineSnapshot(state=$state, sessionId=$sessionId, title=$title, speakerName=$speakerName, listenerCount=$listenerCount, maxListeners=$maxListeners, networkReady=$networkReady, headphonesConnected=$headphonesConnected, level=$level, reason=$reason, pendingRequests=$pendingRequests, listeners=$listeners)"
+    return "EngineSnapshot(state=$state, sessionId=$sessionId, title=$title, speakerName=$speakerName, listenerCount=$listenerCount, maxListeners=$maxListeners, networkReady=$networkReady, headphonesConnected=$headphonesConnected, level=$level, reason=$reason, muted=$muted, elapsedSeconds=$elapsedSeconds, pendingRequests=$pendingRequests, listeners=$listeners)"
   }
 }
 
@@ -644,7 +652,7 @@ interface EngineApi {
   fun version(): String
   fun networkStatus(): NetworkStatus
   fun snapshot(): EngineSnapshot
-  fun startSpeaker(deviceId: String, name: String, title: String?, pin: String?, autoAccept: Boolean)
+  fun startSpeaker(deviceId: String, name: String, title: String?, pin: String?, autoAccept: Boolean, trustedDeviceIds: List<String>)
   fun stopSession()
   fun discover()
   fun speakers(): List<SpeakerAnnouncement>
@@ -652,6 +660,8 @@ interface EngineApi {
   fun cancelConnection()
   fun respondToRequest(deviceId: String, accept: Boolean, alwaysAllow: Boolean)
   fun removeListener(deviceId: String, block: Boolean)
+  fun setTrusted(deviceId: String, trusted: Boolean)
+  fun resumeAudio()
   fun setMuted(muted: Boolean)
   fun setBoost(boost: Double)
   fun logs(): List<String>
@@ -738,8 +748,9 @@ interface EngineApi {
             val titleArg = args[2] as String?
             val pinArg = args[3] as String?
             val autoAcceptArg = args[4] as Boolean
+            val trustedDeviceIdsArg = args[5] as List<String>
             val wrapped: List<Any?> = try {
-              api.startSpeaker(deviceIdArg, nameArg, titleArg, pinArg, autoAcceptArg)
+              api.startSpeaker(deviceIdArg, nameArg, titleArg, pinArg, autoAcceptArg, trustedDeviceIdsArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)
@@ -864,6 +875,41 @@ interface EngineApi {
             val blockArg = args[1] as Boolean
             val wrapped: List<Any?> = try {
               api.removeListener(deviceIdArg, blockArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.setTrusted$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val deviceIdArg = args[0] as String
+            val trustedArg = args[1] as Boolean
+            val wrapped: List<Any?> = try {
+              api.setTrusted(deviceIdArg, trustedArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hams.EngineApi.resumeAudio$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.resumeAudio()
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

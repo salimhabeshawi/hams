@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../core/l10n/l10n.dart';
+
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-import '../core/l10n/app_localizations.dart';
 import '../core/persistence/app_preferences.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/error_guard.dart';
@@ -30,6 +34,19 @@ class _HamsAppState extends State<HamsApp> {
     _preferences = widget.preferences == null
         ? AppPreferences.load()
         : Future<AppPreferences>.value(widget.preferences!);
+    _registerFontLicense();
+  }
+
+  static bool _fontLicenseRegistered = false;
+
+  static void _registerFontLicense() {
+    if (_fontLicenseRegistered) return;
+    _fontLicenseRegistered = true;
+    LicenseRegistry.addLicense(() async* {
+      yield LicenseEntryWithLineBreaks(const [
+        'Roboto Flex',
+      ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+    });
   }
 
   @override
@@ -47,13 +64,16 @@ class _HamsAppState extends State<HamsApp> {
                   children: [
                     const Icon(Icons.error_outline, size: 48),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Something went wrong',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                    Text(
+                      context.l10n.unexpectedErrorTitle,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Hams could not load preferences. Tap Retry to continue.',
+                    Text(
+                      context.l10n.preferencesFailed,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 16),
@@ -61,7 +81,7 @@ class _HamsAppState extends State<HamsApp> {
                       onPressed: () => setState(() {
                         _preferences = AppPreferences.load();
                       }),
-                      child: const Text('Retry'),
+                      child: Text(context.l10n.retry),
                     ),
                   ],
                 ),
@@ -91,44 +111,52 @@ class _ThemedAppState extends State<_ThemedApp> {
   late ThemeSeed seed = widget.preferences.themeSeed;
   late AppThemeMode mode = widget.preferences.themeMode;
   late bool amoled = widget.preferences.amoled;
+  // Created once: a new router would drop the user back on the first screen.
+  late final GoRouter _router = GoRouter(
+    initialLocation: widget.preferences.onboardingDone ? '/' : '/onboarding',
+    routes: <RouteBase>[
+      GoRoute(
+        path: '/',
+        builder: (_, _) => RoleSelectScreen(preferences: widget.preferences),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (_, _) => OnboardingScreen(preferences: widget.preferences),
+      ),
+      GoRoute(
+        path: '/settings',
+        builder: (_, _) => SettingsScreen(
+          preferences: widget.preferences,
+          onThemeChanged: _refreshTheme,
+        ),
+      ),
+      GoRoute(path: '/about', builder: (_, _) => const AboutScreen()),
+      GoRoute(path: '/help', builder: (_, _) => const HelpScreen()),
+      GoRoute(
+        path: '/diagnostics',
+        builder: (_, _) => DiagnosticsScreen(preferences: widget.preferences),
+      ),
+      GoRoute(
+        path: '/speak',
+        builder: (_, _) => SpeakerScreen(preferences: widget.preferences),
+      ),
+      GoRoute(
+        path: '/listen',
+        builder: (_, _) => ListenerScreen(preferences: widget.preferences),
+      ),
+    ],
+  );
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final router = GoRouter(
-      initialLocation: widget.preferences.onboardingDone ? '/' : '/onboarding',
-      routes: <RouteBase>[
-        GoRoute(
-          path: '/',
-          builder: (_, _) => RoleSelectScreen(preferences: widget.preferences),
-        ),
-        GoRoute(
-          path: '/onboarding',
-          builder: (_, _) => OnboardingScreen(preferences: widget.preferences),
-        ),
-        GoRoute(
-          path: '/settings',
-          builder: (_, _) => SettingsScreen(
-            preferences: widget.preferences,
-            onThemeChanged: _refreshTheme,
-          ),
-        ),
-        GoRoute(path: '/about', builder: (_, _) => const AboutScreen()),
-        GoRoute(path: '/help', builder: (_, _) => const HelpScreen()),
-        GoRoute(
-          path: '/diagnostics',
-          builder: (_, _) => DiagnosticsScreen(preferences: widget.preferences),
-        ),
-        GoRoute(
-          path: '/speak',
-          builder: (_, _) => SpeakerScreen(preferences: widget.preferences),
-        ),
-        GoRoute(
-          path: '/listen',
-          builder: (_, _) => ListenerScreen(preferences: widget.preferences),
-        ),
-      ],
-    );
     return MaterialApp.router(
-      title: 'Hams',
+      title: context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -143,7 +171,7 @@ class _ThemedAppState extends State<_ThemedApp> {
           : mode == AppThemeMode.dark
           ? ThemeMode.dark
           : ThemeMode.light,
-      routerConfig: router,
+      routerConfig: _router,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: MediaQuery.textScalerOf(context)
@@ -165,7 +193,7 @@ class _ThemedAppState extends State<_ThemedApp> {
                         const Icon(Icons.error_outline, size: 48),
                         const SizedBox(height: 12),
                         Text(
-                          l10n?.unexpectedErrorTitle ?? 'Something went wrong',
+                          context.l10n.unexpectedErrorTitle,
                           style: Theme.of(context).textTheme.headlineSmall
                               ?.copyWith(fontWeight: FontWeight.w800),
                           textAlign: TextAlign.center,
@@ -173,13 +201,13 @@ class _ThemedAppState extends State<_ThemedApp> {
                         const SizedBox(height: 8),
                         Text(
                           l10n?.unexpectedErrorBody ??
-                              'Hams hit an unexpected error and recovered safely. Tap Retry to continue.',
+                              context.l10n.unexpectedErrorBody,
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 20),
                         FilledButton(
                           onPressed: AppErrorGuard.clear,
-                          child: Text(l10n?.retry ?? 'Retry'),
+                          child: Text(l10n?.retry ?? context.l10n.retry),
                         ),
                       ],
                     ),

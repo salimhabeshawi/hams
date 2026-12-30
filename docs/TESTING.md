@@ -42,6 +42,24 @@ Record pass/fail and the generated Hams names only. If discovery, approval,
 or audio fails, attach the Diagnostics report from each phone; do not include
 network addresses, hotspot names, or device names.
 
+## Reconnect and audio regression check
+
+Two phones, connected as above.
+
+1. **Drop:** turn the speaker's hotspot off for 30 seconds, then on, with the
+   listener's screen off. Audio returns without a new approval. Repeat after more
+   than ten minutes of listening.
+2. **End:** end the session on the speaker. The listener shows that it ended and
+   does not try to reconnect.
+3. **Headphones:** with Bluetooth and wired headphones both connected, unplug the
+   wired pair. Audio moves to Bluetooth and is never heard from the loudspeaker.
+4. **Call:** call the listener. Audio pauses and returns after the call. Then mute
+   the speaker, call that phone and hang up: it must still be muted.
+5. **Sound:** speak loudly at Boost 400%, starting at a low phone volume. The voice
+   stays clean. Walk out of range and back: brief gaps, no loud bursts.
+6. **Mute:** mute from the notification, then check the button in the app, and the
+   other way round.
+
 ## Manual release checklist
 
 **Setup:** one speaker phone and three or four listener phones on a real local

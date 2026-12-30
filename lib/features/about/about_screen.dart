@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import '../../core/l10n/app_localizations.dart';
+import '../../core/l10n/l10n.dart';
 import '../../platform/engine.dart';
 
 class AboutScreen extends StatefulWidget {
@@ -27,7 +27,7 @@ class _AboutScreenState extends State<AboutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(

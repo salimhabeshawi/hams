@@ -3,15 +3,20 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../core/l10n/app_localizations.dart';
+import '../../core/l10n/l10n.dart';
+
+import 'package:flutter/services.dart';
+
+import '../../core/feedback/haptics_service.dart';
 import '../../core/persistence/app_preferences.dart';
 import '../../core/ui/expressive_widgets.dart';
 import '../../core/utils/adaptive.dart';
 import '../../platform/engine.dart';
 
 class ListenerScreen extends StatefulWidget {
-  const ListenerScreen({required this.preferences, super.key});
+  const ListenerScreen({required this.preferences, this.engine, super.key});
   final AppPreferences preferences;
+  final Engine? engine;
 
   @override
   State<ListenerScreen> createState() => _ListenerScreenState();
@@ -19,19 +24,20 @@ class ListenerScreen extends StatefulWidget {
 
 class _ListenerScreenState extends State<ListenerScreen>
     with WidgetsBindingObserver {
-  final _engine = Engine();
+  late final Engine _engine = widget.engine ?? Engine();
+  late final _haptics = HapticsService(enabled: widget.preferences.haptics);
   Timer? _timer;
   StreamSubscription<Map<Object?, Object?>>? _events;
   List<SpeakerAnnouncement> _speakers = <SpeakerAnnouncement>[];
   EngineSnapshot? _snapshot;
   double _audioLevel = 0;
-  double _boost = 2;
+  late double _boost = widget.preferences.boost;
   bool _refreshing = false;
   bool _safetyAcknowledged = false;
+  bool _safetyDialogOpen = false;
+  bool _screenKeptOn = false;
   bool _awaitingWifi = false;
   bool _wifiDialogOpen = false;
-
-  AppLocalizations get _l10n => AppLocalizations.of(context)!;
 
   @override
   void initState() {
@@ -61,6 +67,7 @@ class _ListenerScreenState extends State<ListenerScreen>
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _events?.cancel();
+    if (_screenKeptOn) unawaited(_setScreenKeptOn(false));
     super.dispose();
   }
 
@@ -106,16 +113,16 @@ class _ListenerScreenState extends State<ListenerScreen>
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: Text(_l10n.wifiDialogTitle),
-        content: Text(_l10n.wifiDialogBody),
+        title: Text(context.l10n.wifiDialogTitle),
+        content: Text(context.l10n.wifiDialogBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, 'later'),
-            child: Text(_l10n.notNow),
+            child: Text(context.l10n.notNow),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, 'open'),
-            child: Text(_l10n.openWifiSettings),
+            child: Text(context.l10n.openWifiSettings),
           ),
         ],
       ),
@@ -132,11 +139,7 @@ class _ListenerScreenState extends State<ListenerScreen>
     if (_refreshing) return;
     _refreshing = true;
     try {
-      final inSession =
-          _snapshot?.state == 'connected' ||
-          _snapshot?.state == 'paused' ||
-          _snapshot?.state == 'waiting_headphones' ||
-          _snapshot?.state == 'reconnecting';
+      final inSession = _inSession;
       if (!inSession) await _engine.discover();
       final speakers = await _engine.speakers();
       final snapshot = await _engine.snapshot();
@@ -146,6 +149,9 @@ class _ListenerScreenState extends State<ListenerScreen>
           _snapshot = snapshot;
           _audioLevel = snapshot.level ?? 0;
         });
+        if (_inSession != inSession) _haptics.success();
+        final keepOn = _inSession && widget.preferences.keepScreenOn;
+        if (keepOn != _screenKeptOn) await _setScreenKeptOn(keepOn);
       }
     } on Object catch (error, stackTrace) {
       debugPrint('Hams listener refresh failed: $error\n$stackTrace');
@@ -153,12 +159,21 @@ class _ListenerScreenState extends State<ListenerScreen>
         setState(
           () => _snapshot = EngineSnapshot(
             state: 'error',
-            reason: 'Nearby speakers are unavailable',
+            reason: 'search_failed',
           ),
         );
       }
     } finally {
       _refreshing = false;
+    }
+  }
+
+  Future<void> _setScreenKeptOn(bool enabled) async {
+    _screenKeptOn = enabled;
+    try {
+      await _engine.setKeepScreenOn(enabled);
+    } on Object catch (error) {
+      debugPrint('Hams keep screen on failed: $error');
     }
   }
 
@@ -168,7 +183,7 @@ class _ListenerScreenState extends State<ListenerScreen>
     setState(() {
       _snapshot = EngineSnapshot(
         state: 'connecting',
-        reason: speaker.name ?? 'Speaker',
+        reason: speaker.name ?? context.l10n.speakerFallbackName,
       );
     });
     try {
@@ -193,24 +208,23 @@ class _ListenerScreenState extends State<ListenerScreen>
   }
 
   String _statusMessage(String? reason) => switch (reason) {
-    'timeout' => 'The speaker did not answer in time.',
-    'wrong_pin' => 'That PIN was not correct.',
-    'locked' => 'Too many attempts. Wait a minute and try again.',
-    'blocked' => 'This speaker is not accepting your request.',
-    'full' => 'This session is full.',
-    'declined' || 'removed' => 'The speaker declined the request.',
-    'ended' => 'The speaker ended the session.',
-    'unreachable' => 'The speaker could not be reached.',
-    'network_lost' => 'Wi-Fi was lost. Reconnecting when it returns.',
-    'reconnect_timeout' =>
-      'Reconnection timed out. Choose the speaker and retry.',
-    'decrypt_failed' =>
-      'An audio packet could not be verified and was dropped.',
-    'audio_failed' => 'Audio could not start. Reconnect and try again.',
-    'event_failed' => 'The session status could not be updated. Retry.',
-    'handshake_failed' => 'The connection could not be verified. Retry.',
-    'microphone_permission' => 'Microphone permission is required.',
-    _ => 'Something went wrong. Please try again.',
+    'timeout' => context.l10n.reasonTimeout,
+    'wrong_pin' => context.l10n.reasonWrongPin,
+    'locked' => context.l10n.reasonLocked,
+    'blocked' => context.l10n.reasonBlocked,
+    'full' => context.l10n.reasonFull,
+    'declined' || 'removed' => context.l10n.reasonDeclined,
+    'ended' => context.l10n.reasonEnded,
+    'unreachable' => context.l10n.reasonUnreachable,
+    'network_lost' => context.l10n.reasonNetworkLost,
+    'reconnect_timeout' => context.l10n.reasonReconnectTimeout,
+    'decrypt_failed' => context.l10n.reasonDecryptFailed,
+    'audio_failed' => context.l10n.reasonAudioFailed,
+    'event_failed' => context.l10n.reasonEventFailed,
+    'handshake_failed' => context.l10n.reasonHandshakeFailed,
+    'search_failed' => context.l10n.reasonSearchFailed,
+    'service_failed' => context.l10n.serviceFailedMessage,
+    _ => context.l10n.reasonUnknown,
   };
 
   bool get _busy =>
@@ -220,6 +234,7 @@ class _ListenerScreenState extends State<ListenerScreen>
       _snapshot?.state == 'connected' ||
       _snapshot?.state == 'paused' ||
       _snapshot?.state == 'waiting_headphones' ||
+      _snapshot?.state == 'interrupted' ||
       _snapshot?.state == 'reconnecting';
 
   Future<String?> _askPin() async {
@@ -227,22 +242,28 @@ class _ListenerScreenState extends State<ListenerScreen>
     final value = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Enter PIN'),
+        title: Text(context.l10n.enterPin),
         content: TextField(
           controller: controller,
           keyboardType: TextInputType.number,
           maxLength: 6,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Session PIN'),
+          decoration: InputDecoration(labelText: context.l10n.sessionPin),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Continue'),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (context, value, _) => FilledButton(
+              onPressed: value.text.length < 4
+                  ? null
+                  : () => Navigator.pop(context, value.text),
+              child: Text(context.l10n.continueAction),
+            ),
           ),
         ],
       ),
@@ -256,11 +277,11 @@ class _ListenerScreenState extends State<ListenerScreen>
     final connected = _inSession;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Listen'),
+        title: Text(context.l10n.listen),
         actions: [
           IconButton(
             onPressed: _refresh,
-            tooltip: 'Refresh speakers',
+            tooltip: context.l10n.refreshSpeakers,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -308,9 +329,9 @@ class _ListenerScreenState extends State<ListenerScreen>
                   Text(
                     _busy
                         ? (status == 'pending'
-                              ? 'Waiting for the speaker'
-                              : 'Connecting')
-                        : 'Could not connect',
+                              ? context.l10n.waitingForSpeaker
+                              : context.l10n.connecting)
+                        : context.l10n.couldNotConnect,
                     style: Theme.of(context).textTheme.titleLarge
                         ?.copyWith(fontWeight: FontWeight.w800),
                     textAlign: TextAlign.center,
@@ -319,8 +340,8 @@ class _ListenerScreenState extends State<ListenerScreen>
                   Text(
                     _busy
                         ? (status == 'pending'
-                              ? 'The speaker will accept or decline shortly.'
-                              : 'Reaching the speaker…')
+                              ? context.l10n.pendingBody
+                              : context.l10n.connectingBody)
                         : _statusMessage(_snapshot?.reason),
                     textAlign: TextAlign.center,
                   ),
@@ -334,13 +355,13 @@ class _ListenerScreenState extends State<ListenerScreen>
                             await _engine.cancelConnection();
                             await _refresh();
                           },
-                          child: const Text('Cancel'),
+                          child: Text(context.l10n.cancel),
                         )
                       else
                         FilledButton.icon(
                           onPressed: _refresh,
                           icon: const Icon(Icons.refresh),
-                          label: const Text('Retry'),
+                          label: Text(context.l10n.retry),
                         ),
                     ],
                   ),
@@ -350,7 +371,7 @@ class _ListenerScreenState extends State<ListenerScreen>
             const SizedBox(height: 20),
           ],
           Text(
-            'Nearby speakers',
+            context.l10n.nearbySpeakers,
             style: Theme.of(context).textTheme.headlineSmall
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
@@ -358,16 +379,14 @@ class _ListenerScreenState extends State<ListenerScreen>
           if (_speakers.isEmpty)
             ExpressiveEmptyState(
               title: _snapshot?.state == 'error'
-                  ? 'Could not search'
-                  : 'No speakers found',
-              message:
-                  _snapshot?.reason ??
-                  'Make sure you are on the speaker’s hotspot.',
+                  ? context.l10n.couldNotSearch
+                  : context.l10n.noSpeakersTitle,
+              message: context.l10n.noSpeakersBody,
               icon: Icons.wifi_find_rounded,
               action: FilledButton.tonalIcon(
                 onPressed: _refresh,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Try again'),
+                label: Text(context.l10n.tryAgain),
               ),
             ),
           ..._speakers.map(
@@ -377,12 +396,12 @@ class _ListenerScreenState extends State<ListenerScreen>
                 child: ListTile(
                   contentPadding: const EdgeInsets.all(12),
                   leading: AvatarBadge(
-                    name: speaker.name ?? 'Speaker',
+                    name: speaker.name ?? context.l10n.speakerFallbackName,
                     seed: (speaker.deviceId ?? '').hashCode,
                     size: 52,
                   ),
-                  title: Text(speaker.name ?? 'Speaker'),
-                  subtitle: Text(speaker.title ?? 'Live session'),
+                  title: Text(speaker.name ?? context.l10n.speakerFallbackName),
+                  subtitle: Text(speaker.title ?? context.l10n.liveSession),
                   trailing: Icon(
                     speaker.pinRequired == true
                         ? Icons.lock_outline
@@ -403,14 +422,16 @@ class _ListenerScreenState extends State<ListenerScreen>
       return Center(
         child: ColorBlockedCard(
           color: Theme.of(context).colorScheme.secondaryContainer,
-          child: const Column(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               CircularProgressIndicator(),
               SizedBox(height: 16),
-              Text('Reconnecting to the speaker'),
+              Text(context.l10n.reconnectingTitle),
               SizedBox(height: 8),
-              Text('Keep Wi-Fi connected. Hams will retry automatically.'),
+              Text(context.l10n.reconnectingBody),
+              SizedBox(height: 16),
+              _disconnectButton(),
             ],
           ),
         ),
@@ -418,6 +439,7 @@ class _ListenerScreenState extends State<ListenerScreen>
     }
     final headphones = _snapshot?.headphonesConnected == true;
     if (!headphones) return _buildHeadphoneBlock(context);
+    if (_snapshot?.state == 'interrupted') return _buildInterrupted(context);
     return ListView(
       padding: EdgeInsets.zero,
       children: [
@@ -426,31 +448,34 @@ class _ListenerScreenState extends State<ListenerScreen>
           child: Column(
             children: [
               AvatarBadge(
-                name: _snapshot?.speakerName ?? 'Speaker',
+                name:
+                    _snapshot?.speakerName ?? context.l10n.speakerFallbackName,
                 seed: (_snapshot?.sessionId ?? '').hashCode,
               ),
               const SizedBox(height: 12),
               Text(
-                _snapshot?.speakerName ?? 'Connected',
+                _snapshot?.speakerName ?? context.l10n.statusConnected,
                 style: Theme.of(context).textTheme.headlineSmall
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
-              Text(_snapshot?.title ?? 'Live session'),
+              Text(_snapshot?.title ?? context.l10n.liveSession),
               const SizedBox(height: 12),
               StatusChip(
-                label: _snapshot?.state == 'paused' ? 'Speaker paused' : 'Live',
+                label: _snapshot?.state == 'paused'
+                    ? context.l10n.speakerPaused
+                    : context.l10n.live,
                 icon: _snapshot?.state == 'paused'
                     ? Icons.pause_circle_outline
                     : Icons.graphic_eq,
               ),
               const SizedBox(height: 12),
-              LevelBlob(level: _audioLevel, label: 'Speaker audio level'),
+              LevelBlob(level: _audioLevel, label: context.l10n.speakerLevel),
             ],
           ),
         ),
         const SizedBox(height: 20),
         Text(
-          'Boost ${(_boost * 100).round()}%',
+          context.l10n.boostPercent('${(_boost * 100).round()}'),
           style: Theme.of(context).textTheme.titleLarge,
         ),
         SliderTheme(
@@ -468,9 +493,10 @@ class _ListenerScreenState extends State<ListenerScreen>
               setState(() => _boost = value);
               await _engine.setBoost(value);
               if (value > 3 && !_safetyAcknowledged) {
-                _showSafetyDialog();
+                await _showSafetyDialog();
               }
             },
+            onChangeEnd: widget.preferences.setBoost,
           ),
         ),
         const Row(
@@ -478,44 +504,73 @@ class _ListenerScreenState extends State<ListenerScreen>
           children: [Text('100%'), Text('200%'), Text('300%'), Text('400%')],
         ),
         const SizedBox(height: 12),
-        const StatusChip(
-          label: 'Hearing safety: boost carefully',
-          icon: Icons.hearing,
-        ),
+        StatusChip(label: context.l10n.hearingSafety, icon: Icons.hearing),
         const SizedBox(height: 20),
-        FilledButton.tonalIcon(
-          onPressed: () async {
-            await _engine.cancelConnection();
-            await _refresh();
-          },
-          icon: const Icon(Icons.link_off),
-          label: const Text('Disconnect'),
-        ),
+        _disconnectButton(),
       ],
     );
   }
 
+  Widget _disconnectButton() => FilledButton.tonalIcon(
+    onPressed: () async {
+      await _engine.cancelConnection();
+      await _refresh();
+    },
+    icon: const Icon(Icons.link_off),
+    label: Text(context.l10n.disconnect),
+  );
+
   Future<void> _showSafetyDialog() async {
+    if (_safetyDialogOpen || !mounted) return;
+    _safetyDialogOpen = true;
     final accepted = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('Protect your hearing'),
-        content: const Text(
-          'Boost above 300% can be very loud. Keep the volume comfortable '
-          'and lower it if it feels harsh.',
-        ),
+        title: Text(context.l10n.hearingTitle),
+        content: Text(context.l10n.hearingBody),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Got it'),
+            child: Text(context.l10n.gotIt),
           ),
         ],
       ),
     );
+    _safetyDialogOpen = false;
     if (accepted == true && mounted) {
       setState(() => _safetyAcknowledged = true);
     }
   }
+
+  Widget _buildInterrupted(BuildContext context) => Center(
+    child: ColorBlockedCard(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.pause_circle_outline, size: 64),
+          const SizedBox(height: 16),
+          Text(
+            context.l10n.interruptedTitle,
+            style: Theme.of(context).textTheme.headlineSmall,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(context.l10n.interruptedBody, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () async {
+              await _engine.resumeAudio();
+              await _refresh();
+            },
+            icon: const Icon(Icons.play_arrow),
+            label: Text(context.l10n.resumeNow),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _buildHeadphoneBlock(BuildContext context) => Center(
     child: ColorBlockedCard(
@@ -526,18 +581,15 @@ class _ListenerScreenState extends State<ListenerScreen>
           const Icon(Icons.headphones, size: 64),
           const SizedBox(height: 16),
           Text(
-            'Connect headphones',
+            context.l10n.connectHeadphones,
             style: Theme.of(context).textTheme.headlineSmall,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Audio is silenced until allowed headphones are connected.',
-            textAlign: TextAlign.center,
-          ),
+          Text(context.l10n.connectHeadphonesBody, textAlign: TextAlign.center),
           const SizedBox(height: 16),
-          const StatusChip(
-            label: 'Waiting for headphones',
+          StatusChip(
+            label: context.l10n.waitingForHeadphones,
             icon: Icons.volume_off_outlined,
           ),
         ],

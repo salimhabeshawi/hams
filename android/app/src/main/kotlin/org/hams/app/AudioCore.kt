@@ -7,11 +7,7 @@ import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
-import kotlin.math.abs
 import kotlin.math.log10
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sqrt
 
 data class AudioPacket(
     val listenerId: Int,
@@ -71,82 +67,6 @@ object AudioPacketCodec {
             it.init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
             it.updateAAD(aad)
         }
-}
-
-class AdaptiveJitterBuffer(private val capacity: Int = 8) {
-    private val frames = java.util.TreeMap<Long, ByteArray>()
-    private var nextSequence: Long? = null
-    private var started = false
-    init { require(capacity in 2..8) }
-
-    fun offer(sequence: Long, payload: ByteArray) {
-        if (started && nextSequence != null && sequence < nextSequence!!) return
-        if (frames.size >= capacity && !frames.containsKey(sequence)) frames.pollFirstEntry()
-        frames.putIfAbsent(sequence, payload)
-        if (nextSequence == null || (!started && sequence < nextSequence!!)) {
-            nextSequence = frames.firstKey()
-        }
-    }
-
-    fun poll(): ByteArray? {
-        val expected = nextSequence ?: return null
-        started = true
-        val frame = frames.remove(expected)
-        if (frame != null) {
-            nextSequence = expected + 1
-            return frame
-        }
-        if (frames.isEmpty()) {
-            nextSequence = null
-            return null
-        }
-        nextSequence = frames.firstKey()
-        return null
-    }
-
-    fun size(): Int = frames.size
-    fun reset() { frames.clear(); nextSequence = null; started = false }
-}
-
-class DspProcessor {
-    var boost = 2.0f
-        set(value) { field = value.coerceIn(1f, 4f) }
-    private var gain = 1f
-    private var previousInput = 0f
-    private var previousOutput = 0f
-
-    fun process(samples: FloatArray, sampleRate: Int = 48_000): FloatArray {
-        if (samples.isEmpty()) return samples
-        var sum = 0.0
-        for (sample in samples) sum += sample.toDouble() * sample
-        val rms = sqrt(sum / samples.size).toFloat()
-        if (rms >= 0.001778f) {
-            val target = (0.1259f / max(rms, 1e-6f)).coerceIn(1f, 15.85f)
-            val coefficient = if (target < gain) expStep(50, sampleRate) else expStep(800, sampleRate)
-            gain += (target - gain) * coefficient
-        } else {
-            previousInput = 0f
-            previousOutput = 0f
-        }
-        val output = FloatArray(samples.size)
-        for (i in samples.indices) {
-            val input = samples[i]
-            val dcBlocked = input - previousInput + 0.995f * previousOutput
-            previousInput = input
-            previousOutput = dcBlocked
-            val boosted = dcBlocked * gain * boost
-            output[i] = softLimit(boosted, 0.89125f)
-        }
-        return output
-    }
-
-    private fun expStep(milliseconds: Int, sampleRate: Int): Float =
-        (1f - kotlin.math.exp(-1f / (milliseconds * sampleRate / 1000f))).coerceIn(0.00001f, 1f)
-
-    private fun softLimit(value: Float, ceiling: Float): Float {
-        if (abs(value) <= ceiling) return value
-        return ceiling * kotlin.math.tanh(value / ceiling)
-    }
 }
 
 fun randomAudioSalt(random: SecureRandom = SecureRandom()): ByteArray =

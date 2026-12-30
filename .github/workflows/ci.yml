@@ -18,6 +18,9 @@ jobs:
       - run: flutter test
       - run: flutter build apk --debug
       - run: cd android && ./gradlew testDebugUnitTest
+      - run: |
+          c++ -std=c++20 -Wall android/app/src/test/cpp/limiter_test.cpp -o "$RUNNER_TEMP/limiter_test"
+          "$RUNNER_TEMP/limiter_test"
       - uses: actions/upload-artifact@v4
         with:
           name: hams-debug-apk

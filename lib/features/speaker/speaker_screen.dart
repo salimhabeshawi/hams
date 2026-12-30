@@ -2,14 +2,19 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../core/l10n/l10n.dart';
+
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../core/l10n/app_localizations.dart';
+import '../../core/feedback/haptics_service.dart';
 import '../../core/persistence/app_preferences.dart';
 import '../../core/ui/expressive_widgets.dart';
 import '../../core/utils/adaptive.dart';
 import '../../platform/engine.dart';
+
+enum _ListenerAction { alwaysAllow, remove, block }
 
 typedef PermissionReader = Future<PermissionStatus> Function();
 
@@ -47,7 +52,6 @@ class _SpeakerScreenState extends State<SpeakerScreen>
   bool? _networkReady;
   bool _autoAccept = false;
   bool _pinEnabled = false;
-  bool _muted = false;
   bool _pushToTalk = false;
   bool _pttPressed = false;
   bool _starting = false;
@@ -55,9 +59,15 @@ class _SpeakerScreenState extends State<SpeakerScreen>
   bool _networkDialogOpen = false;
   bool _notificationDenied = false;
   String? _localFailureReason;
-  DateTime? _startedAt;
 
-  AppLocalizations? get _l10n => AppLocalizations.of(context);
+  late final _haptics = HapticsService(enabled: widget.preferences.haptics);
+  Set<String> _knownRequests = <String>{};
+  bool _screenKeptOn = false;
+
+  bool get _live => _snapshot?.state == 'live' || _snapshot?.state == 'paused';
+  bool get _muted => _snapshot?.muted ?? false;
+  bool get _pinValid =>
+      !_pinEnabled || RegExp(r'^[0-9]{4,6}$').hasMatch(_pin.text);
 
   @override
   void initState() {
@@ -92,6 +102,9 @@ class _SpeakerScreenState extends State<SpeakerScreen>
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _events?.cancel();
+    // Leaving while holding the button must not leave the microphone open.
+    if (_pttPressed) unawaited(_engine.setMuted(true));
+    if (_screenKeptOn) unawaited(_setScreenKeptOn(false));
     _title.dispose();
     _pin.dispose();
     super.dispose();
@@ -142,7 +155,14 @@ class _SpeakerScreenState extends State<SpeakerScreen>
           _snapshot = value;
           _audioLevel = value.level ?? 0;
           _networkReady = status.localNetworkReady;
+          if (!_live) {
+            _pushToTalk = false;
+            _pttPressed = false;
+          }
         });
+        _announceNewRequests(value.pendingRequests ?? const <RequestInfo>[]);
+        final keepOn = _live && widget.preferences.keepScreenOn;
+        if (keepOn != _screenKeptOn) await _setScreenKeptOn(keepOn);
       }
     } on Object catch (error, stackTrace) {
       debugPrint('Hams speaker refresh failed: $error\n$stackTrace');
@@ -157,6 +177,68 @@ class _SpeakerScreenState extends State<SpeakerScreen>
     }
   }
 
+  void _announceNewRequests(List<RequestInfo> requests) {
+    final ids = requests.map((request) => request.deviceId ?? '').toSet();
+    if (ids.difference(_knownRequests).isNotEmpty) _haptics.success();
+    _knownRequests = ids;
+  }
+
+  Future<void> _setScreenKeptOn(bool enabled) async {
+    _screenKeptOn = enabled;
+    try {
+      await _engine.setKeepScreenOn(enabled);
+    } on Object catch (error) {
+      debugPrint('Hams keep screen on failed: $error');
+    }
+  }
+
+  Future<void> _setMuted(bool muted) async {
+    await _engine.setMuted(muted);
+    await _refresh();
+  }
+
+  Future<void> _setPushToTalk(bool enabled) async {
+    // The microphone stays closed until the button is held.
+    await _engine.setMuted(enabled);
+    if (!mounted) return;
+    setState(() {
+      _pushToTalk = enabled;
+      _pttPressed = false;
+    });
+    await _refresh();
+  }
+
+  Future<void> _holdToTalk(bool pressed) async {
+    if (pressed == _pttPressed) return;
+    setState(() => _pttPressed = pressed);
+    _haptics.tap();
+    await _engine.setMuted(!pressed);
+  }
+
+  Future<void> _endSession() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.endSessionTitle),
+        content: Text(context.l10n.endSessionBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.endSession),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _engine.stopSession();
+    _haptics.success();
+    await _refresh();
+  }
+
   Future<bool> _checkNetwork() async {
     try {
       final status = await _engine.networkStatus();
@@ -169,7 +251,7 @@ class _SpeakerScreenState extends State<SpeakerScreen>
   }
 
   Future<void> _goLive() async {
-    if (_starting) return;
+    if (_starting || !_pinValid) return;
     setState(() {
       _starting = true;
       _localFailureReason = null;
@@ -193,23 +275,19 @@ class _SpeakerScreenState extends State<SpeakerScreen>
   Future<void> _showHotspotDialog() async {
     if (_networkDialogOpen || !mounted) return;
     _networkDialogOpen = true;
-    final l10n = _l10n;
     final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(l10n?.hotspotDialogTitle ?? 'Turn on your hotspot'),
-        content: Text(
-          l10n?.hotspotDialogBody ??
-              'Start your phone’s hotspot so listeners can join.',
-        ),
+        title: Text(context.l10n.hotspotDialogTitle),
+        content: Text(context.l10n.hotspotDialogBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, 'later'),
-            child: Text(l10n?.notNow ?? 'Not now'),
+            child: Text(context.l10n.notNow),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, 'open'),
-            child: Text(l10n?.openHotspotSettings ?? 'Open hotspot settings'),
+            child: Text(context.l10n.openHotspotSettings),
           ),
         ],
       ),
@@ -237,8 +315,11 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         title: _title.text.trim().isEmpty ? null : _title.text.trim(),
         pin: _pinEnabled ? _pin.text : null,
         autoAccept: _autoAccept,
+        trustedDeviceIds: [
+          for (final item in widget.preferences.trustedListeners) item.deviceId,
+        ],
       );
-      _startedAt = DateTime.now();
+      _haptics.success();
       await _refresh();
     } on Object catch (error, stackTrace) {
       debugPrint('Hams speaker start failed: $error\n$stackTrace');
@@ -278,22 +359,17 @@ class _SpeakerScreenState extends State<SpeakerScreen>
   }
 
   String _failureMessage(String reason) {
-    final l10n = _l10n;
     return switch (reason) {
-      'microphone_busy' => l10n?.micBusyMessage ?? 'The microphone is busy or unavailable. Close other audio apps and retry.',
-      'microphone_permission' => l10n?.micPermissionDeniedMessage ?? 'Microphone permission is required to stream your voice. Allow it in app settings, then retry.',
+      'microphone_busy' => context.l10n.micBusyMessage,
+      'microphone_permission' => context.l10n.micPermissionDeniedMessage,
       'server_failed' ||
       'audio_port_failed' ||
-      'port_problem' => l10n?.portProblemMessage ?? 'Local network ports could not be opened. Check your hotspot or Wi-Fi and retry.',
-      'network_lost' || 'no_network' => l10n?.noNetworkMessage ?? 'No local network or hotspot is active. Turn on your hotspot and retry.',
-      'service_failed' => l10n?.serviceFailedMessage ?? 'The background session service could not start. Retry while Hams is on screen.',
-      'native_error' =>
-        l10n?.nativeErrorMessage ??
-            'The audio engine could not be initialized. Retry.',
-      'event_failed' =>
-        l10n?.eventFailedMessage ??
-            'Session status could not be updated. Retry.',
-      _ => 'The session could not start. Retry.',
+      'port_problem' => context.l10n.portProblemMessage,
+      'network_lost' || 'no_network' => context.l10n.noNetworkMessage,
+      'service_failed' => context.l10n.serviceFailedMessage,
+      'native_error' => context.l10n.nativeErrorMessage,
+      'event_failed' => context.l10n.eventFailedMessage,
+      _ => context.l10n.sessionStartFailed,
     };
   }
 
@@ -310,17 +386,16 @@ class _SpeakerScreenState extends State<SpeakerScreen>
       widget.requestNotification?.call() ?? Permission.notification.request();
 
   Future<bool> _ensureMicrophone() async {
+    final l10n = context.l10n;
     var status = await _checkMicStatus();
     if (status.isPermanentlyDenied) {
       await _showPermissionBlocked(optional: false);
       return false;
     }
     if (!status.isGranted) {
-      final l10n = _l10n;
       if (!await _showRationale(
-        l10n?.microphoneRationaleTitle ?? 'Allow the microphone',
-        l10n?.microphoneRationaleBody ??
-            'Hams needs the microphone to stream your voice.',
+        l10n.microphoneRationaleTitle,
+        l10n.microphoneRationaleBody,
       )) {
         _pendingGoLive = false;
         return false;
@@ -335,6 +410,7 @@ class _SpeakerScreenState extends State<SpeakerScreen>
   }
 
   Future<void> _ensureNotifications() async {
+    final l10n = context.l10n;
     try {
       var status = await _checkNotificationStatus();
       if (status.isGranted || status.isLimited) {
@@ -348,10 +424,9 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         await _showPermissionBlocked(optional: true);
         return;
       }
-      final l10n = _l10n;
       if (!await _showRationale(
-        l10n?.notificationsRationaleTitle ?? 'Allow notifications',
-        l10n?.notificationsRationaleBody ?? 'A silent notification keeps your session running in the background.',
+        l10n.notificationsRationaleTitle,
+        l10n.notificationsRationaleBody,
       )) {
         if (mounted) setState(() => _notificationDenied = true);
         return;
@@ -372,7 +447,6 @@ class _SpeakerScreenState extends State<SpeakerScreen>
 
   Future<bool> _showRationale(String title, String body) async {
     if (!mounted) return false;
-    final l10n = _l10n;
     final allowed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -381,11 +455,11 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(l10n?.notNow ?? 'Not now'),
+            child: Text(context.l10n.notNow),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(l10n?.allow ?? 'Allow'),
+            child: Text(context.l10n.allow),
           ),
         ],
       ),
@@ -395,23 +469,20 @@ class _SpeakerScreenState extends State<SpeakerScreen>
 
   Future<void> _showPermissionBlocked({required bool optional}) async {
     if (!mounted) return;
-    final l10n = _l10n;
     final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(l10n?.permissionBlockedTitle ?? 'Permission blocked'),
-        content: Text(
-          l10n?.permissionBlockedBody ?? 'Microphone access is blocked. Open app settings to allow it, then try again.',
-        ),
+        title: Text(context.l10n.permissionBlockedTitle),
+        content: Text(context.l10n.permissionBlockedBody),
         actions: [
           if (optional)
             TextButton(
               onPressed: () => Navigator.pop(context, 'continue'),
-              child: Text(l10n?.continueAnyway ?? 'Continue anyway'),
+              child: Text(context.l10n.continueAnyway),
             ),
           FilledButton(
             onPressed: () => Navigator.pop(context, 'settings'),
-            child: Text(l10n?.openAppSettings ?? 'Open app settings'),
+            child: Text(context.l10n.openAppSettings),
           ),
         ],
       ),
@@ -420,19 +491,17 @@ class _SpeakerScreenState extends State<SpeakerScreen>
   }
 
   String get _elapsed {
-    final started = _startedAt;
-    if (started == null) return '00:00';
-    final seconds = DateTime.now().difference(started).inSeconds;
+    final seconds = _snapshot?.elapsedSeconds ?? 0;
     return '${(seconds ~/ 60).toString().padLeft(2, '0')}:'
         '${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final live = _snapshot?.state == 'live' || _snapshot?.state == 'paused';
+    final live = _live;
     final compact = windowSizeClass(context) == WindowSizeClass.compact;
     return Scaffold(
-      appBar: AppBar(title: const Text('Speak')),
+      appBar: AppBar(title: Text(context.l10n.speak)),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -452,10 +521,9 @@ class _SpeakerScreenState extends State<SpeakerScreen>
   }
 
   Widget _buildFailureAction(String reason) {
-    final l10n = _l10n;
     final retryButton = OutlinedButton(
       onPressed: _goLive,
-      child: Text(l10n?.retry ?? 'Retry'),
+      child: Text(context.l10n.retry),
     );
     if (reason == 'microphone_permission') {
       return Wrap(
@@ -465,7 +533,7 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         children: [
           FilledButton(
             onPressed: _engine.openAppSettings,
-            child: Text(l10n?.openAppSettings ?? 'Open app settings'),
+            child: Text(context.l10n.openAppSettings),
           ),
           retryButton,
         ],
@@ -479,7 +547,7 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         children: [
           FilledButton(
             onPressed: _engine.openHotspotSettings,
-            child: Text(l10n?.openHotspotSettings ?? 'Open hotspot settings'),
+            child: Text(context.l10n.openHotspotSettings),
           ),
           retryButton,
         ],
@@ -510,7 +578,7 @@ class _SpeakerScreenState extends State<SpeakerScreen>
               const SizedBox(width: 16),
               Expanded(
                 child: Text(
-                  live ? 'Live session' : 'Ready to speak',
+                  live ? context.l10n.liveSession : context.l10n.readyToSpeak,
                   style: Theme.of(context).textTheme.headlineSmall
                       ?.copyWith(fontWeight: FontWeight.w800),
                 ),
@@ -534,13 +602,11 @@ class _SpeakerScreenState extends State<SpeakerScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    _l10n?.notificationsDeniedBanner ?? 'Notifications are off. Your session still runs, though background controls will not appear.',
-                  ),
+                  Text(context.l10n.notificationsDeniedBanner),
                   const SizedBox(height: 8),
                   TextButton(
                     onPressed: _engine.openAppSettings,
-                    child: Text(_l10n?.openAppSettings ?? 'Open app settings'),
+                    child: Text(context.l10n.openAppSettings),
                   ),
                 ],
               ),
@@ -551,7 +617,7 @@ class _SpeakerScreenState extends State<SpeakerScreen>
           Padding(
             padding: const EdgeInsets.only(top: 16),
             child: ExpressiveEmptyState(
-              title: _l10n?.sessionUnavailableTitle ?? 'Session unavailable',
+              title: context.l10n.sessionUnavailableTitle,
               message: _failureMessage(failureReason),
               icon: Icons.wifi_off_rounded,
               action: _buildFailureAction(failureReason),
@@ -570,21 +636,21 @@ class _SpeakerScreenState extends State<SpeakerScreen>
     children: [
       StatusChip(
         label: _networkReady == false
-            ? 'Network not ready'
-            : 'Local network ready',
+            ? context.l10n.networkNotReady
+            : context.l10n.networkReady,
         icon: _networkReady == false ? Icons.wifi_off : Icons.wifi,
       ),
       const SizedBox(height: 12),
       TextField(
         controller: _title,
         maxLength: 24,
-        decoration: const InputDecoration(
-          labelText: 'Session title',
+        decoration: InputDecoration(
+          labelText: context.l10n.sessionTitleLabel,
           prefixIcon: Icon(Icons.title),
         ),
       ),
       SwitchListTile(
-        title: const Text('Use a PIN'),
+        title: Text(context.l10n.usePin),
         value: _pinEnabled,
         onChanged: (value) => setState(() => _pinEnabled = value),
       ),
@@ -593,21 +659,28 @@ class _SpeakerScreenState extends State<SpeakerScreen>
           controller: _pin,
           keyboardType: TextInputType.number,
           maxLength: 6,
-          decoration: const InputDecoration(labelText: '4–6 digit PIN'),
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: context.l10n.pinLabel,
+            errorText: _pin.text.isEmpty || _pinValid
+                ? null
+                : context.l10n.pinError,
+          ),
         ),
       SwitchListTile(
-        title: const Text('Auto-accept requests'),
+        title: Text(context.l10n.autoAccept),
         value: _autoAccept,
         onChanged: (value) => setState(() => _autoAccept = value),
       ),
       const SizedBox(height: 12),
       Semantics(
         button: true,
-        label: 'Go live',
+        label: context.l10n.goLive,
         child: FilledButton.icon(
-          onPressed: _starting ? null : _goLive,
+          onPressed: _starting || !_pinValid ? null : _goLive,
           icon: const Icon(Icons.mic),
-          label: Text(_starting ? 'Starting…' : 'Go live'),
+          label: Text(_starting ? context.l10n.starting : context.l10n.goLive),
         ),
       ),
     ],
@@ -615,12 +688,14 @@ class _SpeakerScreenState extends State<SpeakerScreen>
 
   Widget _buildLiveControls(BuildContext context) => Column(
     children: [
-      LevelBlob(level: _audioLevel, label: 'Microphone level'),
+      LevelBlob(level: _audioLevel, label: context.l10n.microphoneLevel),
       Text(
-        _snapshot?.state == 'paused' ? 'Paused' : 'Streaming locally',
+        _snapshot?.state == 'paused'
+            ? context.l10n.paused
+            : context.l10n.streamingLocally,
         style: Theme.of(context).textTheme.titleLarge,
       ),
-      Text(_elapsed, semanticsLabel: 'Session duration $_elapsed'),
+      Text(_elapsed, semanticsLabel: context.l10n.sessionDuration(_elapsed)),
       const SizedBox(height: 12),
       Wrap(
         alignment: WrapAlignment.center,
@@ -628,35 +703,28 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         runSpacing: 12,
         children: [
           FilledButton.tonalIcon(
-            onPressed: () async {
-              await _engine.setMuted(!_muted);
-              if (mounted) setState(() => _muted = !_muted);
-            },
+            onPressed: _pushToTalk
+                ? null
+                : () {
+                    _haptics.tap();
+                    _setMuted(!_muted);
+                  },
             icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-            label: Text(_muted ? 'Unmute' : 'Mute'),
+            label: Text(_muted ? context.l10n.unmute : context.l10n.mute),
           ),
           FilterChip(
-            label: const Text('Push to talk'),
+            label: Text(context.l10n.pushToTalk),
             selected: _pushToTalk,
-            onSelected: (value) => setState(() => _pushToTalk = value),
+            onSelected: _setPushToTalk,
           ),
         ],
       ),
       if (_pushToTalk) ...[
         const SizedBox(height: 12),
-        GestureDetector(
-          onTapDown: (_) async {
-            setState(() => _pttPressed = true);
-            await _engine.setMuted(false);
-          },
-          onTapUp: (_) async {
-            setState(() => _pttPressed = false);
-            await _engine.setMuted(true);
-          },
-          onTapCancel: () async {
-            setState(() => _pttPressed = false);
-            await _engine.setMuted(true);
-          },
+        Listener(
+          onPointerDown: (_) => _holdToTalk(true),
+          onPointerUp: (_) => _holdToTalk(false),
+          onPointerCancel: (_) => _holdToTalk(false),
           child: Card(
             color: _pttPressed
                 ? Theme.of(context).colorScheme.primary
@@ -664,7 +732,9 @@ class _SpeakerScreenState extends State<SpeakerScreen>
             child: Padding(
               padding: const EdgeInsets.all(22),
               child: Center(
-                child: Text(_pttPressed ? 'Talking' : 'Hold to talk'),
+                child: Text(
+                  _pttPressed ? context.l10n.talking : context.l10n.holdToTalk,
+                ),
               ),
             ),
           ),
@@ -672,21 +742,60 @@ class _SpeakerScreenState extends State<SpeakerScreen>
       ],
       const SizedBox(height: 16),
       OutlinedButton.icon(
-        onPressed: () async {
-          await _engine.stopSession();
-          _startedAt = null;
-          await _refresh();
-        },
+        onPressed: _endSession,
         icon: const Icon(Icons.stop_circle_outlined),
-        label: const Text('End session'),
+        label: Text(context.l10n.endSession),
       ),
     ],
   );
 
-  Future<void> _respond(RequestInfo request, bool accept) async {
-    await _engine.respondToRequest(request.deviceId ?? '', accept, false);
+  Future<void> _respond(
+    RequestInfo request,
+    bool accept, {
+    bool always = false,
+  }) async {
+    final deviceId = request.deviceId ?? '';
+    _haptics.tap();
+    if (always) {
+      await widget.preferences.trustListener(
+        deviceId,
+        request.name ?? context.l10n.listenerFallbackName,
+      );
+    }
+    await _engine.respondToRequest(deviceId, accept, always);
     await _refresh();
   }
+
+  Future<void> _onListenerAction(
+    ListenerInfo listener,
+    _ListenerAction action,
+  ) async {
+    final deviceId = listener.deviceId ?? '';
+    switch (action) {
+      case _ListenerAction.alwaysAllow:
+        await widget.preferences.trustListener(
+          deviceId,
+          listener.name ?? context.l10n.listenerFallbackName,
+        );
+        await _engine.setTrusted(deviceId, true);
+      case _ListenerAction.remove:
+        await _engine.removeListener(deviceId, false);
+      case _ListenerAction.block:
+        await widget.preferences.untrustListener(deviceId);
+        await _engine.setTrusted(deviceId, false);
+        await _engine.removeListener(deviceId, true);
+    }
+    await _refresh();
+  }
+
+  (String, IconData) _listenerStatus(String? state) => switch (state) {
+    'listening' => (context.l10n.statusListening, Icons.headphones),
+    'waiting_headphones' => (
+      context.l10n.waitingForHeadphones,
+      Icons.headset_off,
+    ),
+    _ => (context.l10n.statusConnected, Icons.link),
+  };
 
   Widget _buildListeners(BuildContext context) {
     return ListView(
@@ -700,15 +809,15 @@ class _SpeakerScreenState extends State<SpeakerScreen>
     final listeners = _snapshot?.listeners ?? const <ListenerInfo>[];
     return [
       Text(
-        'Requests',
+        context.l10n.requestsTitle,
         style: Theme.of(context).textTheme.titleLarge
             ?.copyWith(fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 8),
       if (requests.isEmpty)
-        const ExpressiveEmptyState(
-          title: 'No requests yet',
-          message: 'New connection requests will appear here.',
+        ExpressiveEmptyState(
+          title: context.l10n.noRequestsTitle,
+          message: context.l10n.noRequestsBody,
           icon: Icons.inbox_outlined,
         )
       else
@@ -724,14 +833,15 @@ class _SpeakerScreenState extends State<SpeakerScreen>
                     Row(
                       children: [
                         AvatarBadge(
-                          name: request.name ?? 'Listener',
+                          name:
+                              request.name ?? context.l10n.listenerFallbackName,
                           seed: (request.deviceId ?? '').hashCode,
                           size: 44,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            request.name ?? 'Listener',
+                            request.name ?? context.l10n.listenerFallbackName,
                             style: Theme.of(context).textTheme.titleMedium
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
@@ -739,17 +849,24 @@ class _SpeakerScreenState extends State<SpeakerScreen>
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                    OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      overflowAlignment: OverflowBarAlignment.end,
+                      spacing: 8,
+                      overflowSpacing: 4,
                       children: [
                         TextButton(
                           onPressed: () => _respond(request, false),
-                          child: const Text('Decline'),
+                          child: Text(context.l10n.decline),
                         ),
-                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () =>
+                              _respond(request, true, always: true),
+                          child: Text(context.l10n.alwaysAllow),
+                        ),
                         FilledButton(
                           onPressed: () => _respond(request, true),
-                          child: const Text('Accept'),
+                          child: Text(context.l10n.accept),
                         ),
                       ],
                     ),
@@ -761,15 +878,15 @@ class _SpeakerScreenState extends State<SpeakerScreen>
         ),
       const SizedBox(height: 20),
       Text(
-        'Listeners',
+        context.l10n.listenersTitle,
         style: Theme.of(context).textTheme.titleLarge
             ?.copyWith(fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 8),
       if (listeners.isEmpty)
-        const ExpressiveEmptyState(
-          title: 'No listeners connected',
-          message: 'When someone connects, their status will appear here.',
+        ExpressiveEmptyState(
+          title: context.l10n.noListenersTitle,
+          message: context.l10n.noListenersBody,
           icon: Icons.people_outline,
         )
       else
@@ -777,19 +894,35 @@ class _SpeakerScreenState extends State<SpeakerScreen>
           (listener) => Card(
             child: ListTile(
               leading: AvatarBadge(
-                name: listener.name ?? 'Listener',
+                name: listener.name ?? context.l10n.listenerFallbackName,
                 seed: (listener.deviceId ?? '').hashCode,
                 size: 44,
               ),
-              title: Text(listener.name ?? 'Listener'),
-              subtitle: Text(listener.state ?? 'connected'),
-              trailing: IconButton(
-                tooltip: 'Remove listener',
-                icon: const Icon(Icons.person_remove_outlined),
-                onPressed: () async {
-                  await _engine.removeListener(listener.deviceId ?? '', false);
-                  await _refresh();
-                },
+              title: Text(listener.name ?? context.l10n.listenerFallbackName),
+              subtitle: Row(
+                children: [
+                  Icon(_listenerStatus(listener.state).$2, size: 16),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(_listenerStatus(listener.state).$1)),
+                ],
+              ),
+              trailing: PopupMenuButton<_ListenerAction>(
+                tooltip: context.l10n.listenerOptions,
+                onSelected: (action) => _onListenerAction(listener, action),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: _ListenerAction.alwaysAllow,
+                    child: Text(context.l10n.alwaysAllow),
+                  ),
+                  PopupMenuItem(
+                    value: _ListenerAction.remove,
+                    child: Text(context.l10n.removeListener),
+                  ),
+                  PopupMenuItem(
+                    value: _ListenerAction.block,
+                    child: Text(context.l10n.blockListener),
+                  ),
+                ],
               ),
             ),
           ),

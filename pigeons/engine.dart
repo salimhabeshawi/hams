@@ -41,6 +41,8 @@ class EngineSnapshot {
   bool? headphonesConnected;
   double? level;
   String? reason;
+  bool? muted;
+  int? elapsedSeconds;
   List<RequestInfo>? pendingRequests;
   List<ListenerInfo>? listeners;
 }
@@ -70,7 +72,7 @@ abstract class EngineApi {
   String version();
   NetworkStatus networkStatus();
   EngineSnapshot snapshot();
-  void startSpeaker(String deviceId, String name, String? title, String? pin, bool autoAccept);
+  void startSpeaker(String deviceId, String name, String? title, String? pin, bool autoAccept, List<String> trustedDeviceIds);
   void stopSession();
   void discover();
   List<SpeakerAnnouncement> speakers();
@@ -78,6 +80,8 @@ abstract class EngineApi {
   void cancelConnection();
   void respondToRequest(String deviceId, bool accept, bool alwaysAllow);
   void removeListener(String deviceId, bool block);
+  void setTrusted(String deviceId, bool trusted);
+  void resumeAudio();
   void setMuted(bool muted);
   void setBoost(double boost);
   List<String> logs();

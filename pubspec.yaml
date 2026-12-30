@@ -35,12 +35,18 @@ flutter:
   assets:
     - assets/blocklist.txt
     - assets/icon/hams_icon.png
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: RobotoFlex
+      fonts:
+        - asset: assets/fonts/RobotoFlex.ttf
 
 flutter_launcher_icons:
   android: true
   image_path: assets/icon/hams_icon.png
-  adaptive_icon_background: "#4285F4"
+  adaptive_icon_background: "#030611"
   adaptive_icon_foreground: assets/icon/hams_icon_foreground.png
+  adaptive_icon_foreground_inset: 0
 
 flutter_native_splash:
   color: "#4285F4"

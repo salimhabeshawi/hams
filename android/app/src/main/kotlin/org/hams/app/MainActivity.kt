@@ -103,7 +103,7 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "setNoiseReduction" -> {
-                        SessionEngine.setNoiseReduction(call.argument<Boolean>("enabled") != false)
+                        SessionEngine.setNoiseReduction(call.argument<Boolean>("enabled") == true)
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -117,13 +117,6 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "report" -> result.success(SessionEngine.report())
-                    "setDeveloperTest" -> {
-                        SessionEngine.setDeveloperTest(
-                            call.argument<Boolean>("loopback") == true,
-                            call.argument<Boolean>("tone") == true,
-                        )
-                        result.success(null)
-                    }
                     "logs" -> result.success(HamsLog.snapshot())
                     "clearLogs" -> {
                         HamsLog.clear()

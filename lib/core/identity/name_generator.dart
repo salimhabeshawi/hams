@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
+
+import '../l10n/l10n.dart';
+
 const adjectives = <String>[
   'Happy',
   'Sunny',
@@ -187,6 +191,19 @@ class NameGenerator {
       '${adjectives[_random.nextInt(adjectives.length)]} ${nouns[_random.nextInt(nouns.length)]}';
 }
 
+/// Why a chosen name cannot be used.
+enum NameProblem {
+  length,
+  characters,
+  unfriendly;
+
+  String message(BuildContext context) => switch (this) {
+    length => context.l10n.nameLengthError,
+    characters => context.l10n.nameCharactersError,
+    unfriendly => context.l10n.nameUnfriendlyError,
+  };
+}
+
 class NameValidator {
   static final _allowed = RegExp(r"^[A-Za-z0-9 '-]+$");
   static final _blocked = <String>{
@@ -215,13 +232,13 @@ class NameValidator {
   };
   static String normalize(String value) =>
       value.trim().replaceAll(RegExp(r'\s+'), ' ');
-  static String? validate(String value) {
+  static NameProblem? validate(String value) {
     final normalized = normalize(value);
     if (normalized.length < 2 || normalized.length > 24) {
-      return 'Name must be 2–24 characters.';
+      return NameProblem.length;
     }
     if (!_allowed.hasMatch(normalized)) {
-      return 'Use letters, numbers, spaces, hyphens, or apostrophes.';
+      return NameProblem.characters;
     }
     final compact = normalized
         .toLowerCase()
@@ -239,7 +256,7 @@ class NameValidator {
           return replacements[match.group(0)]!;
         })
         .replaceAll(RegExp(r'[^a-z0-9]'), '');
-    if (_blocked.any(compact.contains)) return 'Please choose a friendly name.';
+    if (_blocked.any(compact.contains)) return NameProblem.unfriendly;
     return null;
   }
 }

@@ -33,8 +33,18 @@ object NativeAudio {
 
     fun pollEncoded(buffer: ByteArray): Int = guard("pollEncoded", 0) { nativePollEncoded(buffer) }
     fun startPlayback(deviceId: Int): Boolean = guard("startPlayback", false) { nativeStartPlayback(deviceId) }
-    fun pushEncoded(buffer: ByteArray): Boolean = guard("pushEncoded", false) { nativePushEncoded(buffer) }
+    fun pushFrame(payload: ByteArray): Boolean = push(payload, 0)
+    fun pushRecovery(nextPayload: ByteArray): Boolean = push(nextPayload, 1)
+    fun pushConcealment(): Boolean = push(NO_DATA, 2)
+    fun playbackBufferedMs(): Int = guard("playbackBufferedMs", 0) { nativePlaybackBufferedMs() }
+    fun playbackLost(): Boolean = guard("playbackLost", false) { nativePlaybackLost() }
     fun stopPlayback() = guard("stopPlayback", Unit) { nativeStopPlayback() }
+
+    private val NO_DATA = ByteArray(0)
+
+    /** The kinds match hams::FrameKind in audio_engine.h. */
+    private fun push(data: ByteArray, kind: Int): Boolean =
+        guard("pushEncoded", false) { nativePushEncoded(data, kind) }
 
     private inline fun <T> guard(op: String, fallback: T, block: () -> T): T {
         if (!loaded) {
@@ -61,6 +71,8 @@ object NativeAudio {
 
     private external fun nativePollEncoded(buffer: ByteArray): Int
     private external fun nativeStartPlayback(deviceId: Int): Boolean
-    private external fun nativePushEncoded(buffer: ByteArray): Boolean
+    private external fun nativePushEncoded(data: ByteArray, kind: Int): Boolean
+    private external fun nativePlaybackBufferedMs(): Int
+    private external fun nativePlaybackLost(): Boolean
     private external fun nativeStopPlayback()
 }

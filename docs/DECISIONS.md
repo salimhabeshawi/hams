@@ -257,8 +257,33 @@ All twelve audit findings were addressed in one pass:
 
 - Use the configured GitHub origin, without the `.git` suffix, as the source
   repository link; it is the repository's existing canonical remote.
-- Display the supplied Telegram handle exactly as `@salimhaeshawi` while
-  opening the supplied URL `https://t.me/salimhabeshawi`, preserving the
-  provided display text and target despite their spelling difference.
+- Display the Telegram handle as `@salimhabeshawi`, matching the URL it opens,
+  `https://t.me/salimhabeshawi`.
 - Open the repository and Telegram links in an external browser/app only after
   an explicit tap; Hams itself does not make an outbound network request.
+
+## Reliability and polish pass
+
+- The reconnect window opens at the drop, not at the first connect. The listener
+  service keeps running meanwhile, because Android 12+ forbids starting it from
+  the background. From the second attempt on, the speaker is looked up again by
+  `deviceId`, since its address may have changed.
+- A dropped listener's approval is held for ten minutes (SPEC 5.9) by `deviceId`;
+  a correct PIN is still required. Leaving, removal and blocking cancel it. As
+  with trusted listeners, the `deviceId` is not a secret, so approval is a
+  convenience between nearby people and not strong authentication.
+- Frame ordering and loss decisions live in Kotlin (`ListenerPlayout.kt`) so JUnit
+  can cover them; native code only decodes, rebuilds from FEC or conceals. The
+  former unused Kotlin DSP and jitter classes were removed: their tests passed
+  without covering the code that ran.
+- The limiter bends from 0.6 to the -1 dBFS ceiling without look-ahead. The 5 ms
+  look-ahead and the 300 ms fade-in from SPEC 6.2 are still open.
+- A pause caused by a call is tracked apart from the user's own mute, so regaining
+  audio focus never unmutes a speaker who muted themselves. On permanent focus
+  loss a listener sees "Audio paused" with a manual resume (SPEC 6.2).
+- The loopback and test-tone switches were removed because nothing implemented
+  them. SPEC 9.9 still asks for both.
+- The adaptive icon background is `#030611`, sampled from the existing icon; the
+  configured blue gave the light-blue mark too little contrast.
+- Notification texts remain in Kotlin; every Flutter screen now uses the ARB file.
+  `main.dart` keeps English fallbacks, because it runs when no locale is available.

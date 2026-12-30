@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:flutter/material.dart';
+
+import '../../core/l10n/l10n.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../core/persistence/app_preferences.dart';
@@ -11,20 +14,20 @@ class RoleSelectScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Hams'),
+      title: Text(context.l10n.appTitle),
       actions: [
         IconButton(
-          tooltip: 'Settings',
+          tooltip: context.l10n.settingsTitle,
           onPressed: () => context.push('/settings'),
           icon: const Icon(Icons.settings_outlined),
         ),
         IconButton(
-          tooltip: 'About',
+          tooltip: context.l10n.aboutTitle,
           onPressed: () => context.push('/about'),
           icon: const Icon(Icons.info_outline),
         ),
         IconButton(
-          tooltip: 'Help',
+          tooltip: context.l10n.helpTitle,
           onPressed: () => context.push('/help'),
           icon: const Icon(Icons.help_outline),
         ),
@@ -55,13 +58,13 @@ class RoleSelectScreen extends StatelessWidget {
                       ),
                       TextButton(
                         onPressed: () => context.push('/settings'),
-                        child: const Text('Rename'),
+                        child: Text(context.l10n.rename),
                       ),
                     ],
                   ),
                   const SizedBox(height: 32),
                   Text(
-                    'Choose your role',
+                    context.l10n.chooseRole,
                     style: Theme.of(context).textTheme.displaySmall
                         ?.copyWith(fontWeight: FontWeight.w800),
                   ),
@@ -71,8 +74,8 @@ class RoleSelectScreen extends StatelessWidget {
                         ? Row(
                             children: [
                               _RoleCard(
-                                title: 'Speak',
-                                subtitle: 'Share your voice with listeners',
+                                title: context.l10n.speak,
+                                subtitle: context.l10n.speakSubtitle,
                                 icon: Icons.mic,
                                 color: Theme.of(context)
                                     .colorScheme
@@ -81,8 +84,8 @@ class RoleSelectScreen extends StatelessWidget {
                               ),
                               const SizedBox(width: 16),
                               _RoleCard(
-                                title: 'Listen',
-                                subtitle: 'Hear a nearby speaker',
+                                title: context.l10n.listen,
+                                subtitle: context.l10n.listenSubtitle,
                                 icon: Icons.headphones,
                                 color: Theme.of(context)
                                     .colorScheme
@@ -94,8 +97,8 @@ class RoleSelectScreen extends StatelessWidget {
                         : Column(
                             children: [
                               _RoleCard(
-                                title: 'Speak',
-                                subtitle: 'Share your voice with listeners',
+                                title: context.l10n.speak,
+                                subtitle: context.l10n.speakSubtitle,
                                 icon: Icons.mic,
                                 color: Theme.of(context)
                                     .colorScheme
@@ -104,8 +107,8 @@ class RoleSelectScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 16),
                               _RoleCard(
-                                title: 'Listen',
-                                subtitle: 'Hear a nearby speaker',
+                                title: context.l10n.listen,
+                                subtitle: context.l10n.listenSubtitle,
                                 icon: Icons.headphones,
                                 color: Theme.of(context)
                                     .colorScheme
